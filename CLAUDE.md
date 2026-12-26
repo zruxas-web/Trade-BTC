@@ -25,6 +25,6 @@
 
 ## Файли
 - `docs/znannya.md`: визначення, стратегії, результати перевірки на історії. Читай перед аналізом.
-- `tools/`: `fetch_data.py`, `snapshot.py`, `monitor.py`, `position.py`, `backtest.py`, `research.py`, `check_lookahead.py`. Потрібні pandas і numpy.
+- `tools/`: `fetch_data.py`, `snapshot.py`, `monitor.py`, `telegram.py`, `position.py`, `backtest.py`, `research.py`, `check_lookahead.py`. Потрібні pandas і numpy.
 - `journal/ugody.csv`: журнал. `data/` не комітиться, відновлюється `python3 tools/fetch_data.py` (кілька секунд, якщо є кеш).
 - Архів Binance закінчується вчорашнім днем; сьогоднішні свічки беруться з Twelve Data (`BTC/USD`, UTC, без обсягу).
