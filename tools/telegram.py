@@ -3,10 +3,11 @@
 
 python3 tools/telegram.py "текст"      # або текст через stdin
 python3 tools/telegram.py --find       # показати канали/чати, які бачить бот
+python3 tools/telegram.py --wait 100   # чекати до 100 хв на новий допис у каналі й показати його id
 Змінні середовища: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (число або @назва публічного каналу).
 Без TELEGRAM_CHAT_ID береться data/telegram_chat. Токен ніколи не друкується.
 """
-import json, os, sys, urllib.error, urllib.parse, urllib.request
+import json, os, sys, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 API = "https://api.telegram.org"
@@ -30,14 +31,35 @@ def call(method, **kw):
         raise SystemExit(f"ПОМИЛКА зв'язку: {str(e).replace(tok, '***')}") from None
 
 
+def chats():
+    seen = {}
+    for u in call("getUpdates", allowed_updates=json.dumps(["message", "channel_post", "my_chat_member"])):
+        for v in u.values():
+            if isinstance(v, dict) and "chat" in v:
+                c = v["chat"]
+                seen[c["id"]] = (c["type"], c.get("title") or c.get("first_name", ""))
+    return seen
+
+
+def wait(minutes):
+    """Часте опитування: інший читач цього бота (плагін) отримує 409 і відступає."""
+    end, err = time.time() + minutes * 60, ""
+    while time.time() < end:
+        try:
+            ch = {k: v for k, v in chats().items() if v[0] == "channel"}
+            if ch:
+                return ch
+        except SystemExit as e:
+            if "ПОМИЛКА" not in str(e):
+                raise
+            err = str(e)
+        time.sleep(1.5)
+    raise SystemExit(f"Допису в каналі не дочекались. Остання помилка: {err or 'немає'}")
+
+
 def main():
-    if sys.argv[1:] == ["--find"]:
-        seen = {}
-        for u in call("getUpdates", allowed_updates=json.dumps(["message", "channel_post", "my_chat_member"])):
-            for v in u.values():
-                if isinstance(v, dict) and "chat" in v:
-                    c = v["chat"]
-                    seen[c["id"]] = (c["type"], c.get("title") or c.get("first_name", ""))
+    if sys.argv[1:2] in (["--find"], ["--wait"]):
+        seen = chats() if sys.argv[1] == "--find" else wait(float(sys.argv[2]))
         for k, (t, n) in seen.items():
             print(k, t, n)
         if not seen:
