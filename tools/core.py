@@ -84,3 +84,14 @@ def structure(h, l, c, n=SWING):
             s = -1
         sh[i], sl[i], shi[i], sli[i], state[i] = H, L, Hi, Li, s
     return dict(sh=sh, sl=sl, shi=shi, sli=sli, ev=ev, lvl=lvl, state=state)
+
+
+def unswept(h, l, look=540, n=SWING):
+    """Незняті підтверджені свінги за останні look барів: ([(ціна, бар)] вище, [(ціна, бар)] нижче)."""
+    N, up, dn = len(h), [], []
+    for p in range(max(N - look, n), N - n):
+        if h[p] == h[p - n:p + n + 1].max() and h[p + 1:].max() < h[p]:
+            up.append((h[p], p))
+        if l[p] == l[p - n:p + n + 1].min() and l[p + 1:].min() > l[p]:
+            dn.append((l[p], p))
+    return sorted(up), sorted(dn, reverse=True)

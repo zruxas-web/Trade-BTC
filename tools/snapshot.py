@@ -9,7 +9,7 @@ import argparse
 import numpy as np
 import pandas as pd
 import backtest as bt
-from core import DATA, load, ema, rsi, daily_regime, map_daily
+from core import DATA, load, ema, rsi, daily_regime, map_daily, unswept
 
 BAR = pd.Timedelta(hours=4)
 NAMES = {"pullback_ema": "відкат до EMA50 4h за трендом", "bos_break": "BOS за трендом",
@@ -65,16 +65,10 @@ def main():
         print(f"  {s.idx[k] + BAR}  {lab[st['ev'][k]]} через {st['lvl'][k]:,.0f}")
 
     print("\nЛІКВІДНІСТЬ: незняті свінги 4h (за 90 днів)")
-    n, lo = 5, max(i - 540, 5)
-    up, dn = [], []
-    for p in range(lo, i - n + 1):
-        if s.h[p] == s.h[p - n:p + n + 1].max() and s.h[p + 1:i + 1].max() < s.h[p]:
-            up.append((s.h[p], s.idx[p]))
-        if s.l[p] == s.l[p - n:p + n + 1].min() and s.l[p + 1:i + 1].min() > s.l[p]:
-            dn.append((s.l[p], s.idx[p]))
-    for t, q in (("вище", sorted(up)[:6][::-1]), ("нижче", sorted(dn)[::-1][:6])):
-        for v, w in q:
-            print(f"  {t} {v:>9,.0f} ({100 * (v / price - 1):+.1f}%)  {w:%Y-%m-%d %H:%M}")
+    up, dn = unswept(s.h[:i + 1], s.l[:i + 1])
+    for t, q in (("вище", up[:6][::-1]), ("нижче", dn[:6])):
+        for v, k in q:
+            print(f"  {t} {v:>9,.0f} ({100 * (v / price - 1):+.1f}%)  {s.idx[k]:%Y-%m-%d %H:%M}")
     wk = d1.resample("W-SUN").agg({"high": "max", "low": "min"})
     mo = d1.resample("ME").agg({"high": "max", "low": "min"})
     pw, pm = wk[wk.index < d1.index[-1].normalize()].iloc[-1], mo[mo.index < d1.index[-1].normalize()].iloc[-1]
