@@ -9,7 +9,7 @@ R = результат у частках початкового ризику.   
 import argparse
 import numpy as np
 import pandas as pd
-from core import DATA, load, ema, atr, rsi, adx, daily_regime, map_daily, structure
+from core import ASSET, DATA, ROOT, load, ema, atr, rsi, adx, daily_regime, map_daily, structure
 
 COST = 0.0007
 BUF = 0.25             # запас за стопом, ATR
@@ -253,6 +253,8 @@ def stats(r):
 def prepare(n=5):
     d, reg = load("4h"), daily_regime(load("1d"))
     reg = map_daily(reg, d.index, BAR)
+    if not (DATA / "funding.csv.gz").exists():                 # спот PAXG: funding немає
+        return d, reg, {sg: Side(d, reg, np.zeros(len(d)), sg, n) for sg in (1, -1)}
     f = pd.read_csv(DATA / "funding.csv.gz", parse_dates=["time"]).set_index("time").rate
     last = f.index[-1]
     ext = pd.date_range(last + pd.Timedelta(hours=8), d.index[-1], freq="8h")
@@ -293,7 +295,7 @@ def main():
     pd.set_option("display.width", 220, "display.max_rows", 500)
     print(res.round(3).to_string(index=False))
     if a.swing == 5 and not a.no_baseline:
-        res.round(4).to_csv(DATA.parent / "docs" / "backtest_results.csv", index=False)
+        res.round(4).to_csv(ROOT / "docs" / ("backtest_results.csv" if ASSET == "btc" else f"backtest_results_{ASSET}.csv"), index=False)
     return res, pd.concat(trades)
 
 

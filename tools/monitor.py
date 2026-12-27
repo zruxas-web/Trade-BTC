@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Погодинний монітор BTC. Друкує ТИХО або список подій, які сталися після минулої перевірки.
+"""Погодинний монітор (BTC, або золото з ASSET=xau). Друкує ТИХО або список подій, які сталися після минулої перевірки.
 
 python3 tools/monitor.py <<'X'
 <рядки 1h свічок з Twelve Data: datetime;open;high;low;close (UTC)>
@@ -13,13 +13,13 @@ import argparse, contextlib, io, json, sys
 import numpy as np
 import pandas as pd
 import fetch_data
-from core import DATA, load, ema, atr, daily_regime, structure, unswept
+from core import ASSET, DATA, NAME, align, load, ema, atr, daily_regime, structure, unswept
 
 H, H4, D = pd.Timedelta(hours=1), pd.Timedelta(hours=4), pd.Timedelta(days=1)
 LIVE, STATE = DATA / "live_1h.csv", DATA / "monitor_state.json"
 AGG = dict(open="first", high="max", low="min", close="last")
 NEAR = 0.25            # зона рівня, ATR(4h)
-SHOCK = 1.5            # різкий рух за годину, ATR(4h)
+SHOCK = 1.5 if ASSET == "btc" else 2.5   # різкий рух за годину, ATR(4h); золото часто стрибає на новинах США
 
 
 def agg(h1, rule, n):
@@ -60,7 +60,8 @@ def check(h1, d4, d1, t0, t1):
         return ev
     s = new.index[0]
     p4, p1 = d4[d4.index + H4 <= s], d1[d1.index + D <= s]         # знали до початку вікна
-    a = atr(*(p4[k].to_numpy() for k in ("high", "low", "close")))[-1]
+    a = atr(*(p4[k].to_numpy() for k in ("high", "low", "close")))
+    a = max(a[-1], np.median(a[-84:])) if ASSET == "xau" else a[-1]   # вихідні: ринок золота спить, ATR оманливо малий
     hi, lo, px = new.high.max(), new.low.min(), new.close.iloc[-1]
     old = h1[(h1.index < s) & (h1.index >= s - D)]
     for sg, zone in levels(p4, p1, a):
@@ -141,7 +142,8 @@ def main():
     if not rows:
         raise SystemExit("Немає свічок на вході")
     x = pd.read_csv(io.StringIO("\n".join(rows)), sep=";", names=["time"] + cols, parse_dates=["time"]).set_index("time")
-    price, pt = x.sort_index().close.iloc[-1], x.index.max()
+    x, base = align(x.sort_index(), h1)
+    price, pt = x.close.iloc[-1], x.index.max()
     if now - pt > 2 * H:
         raise SystemExit(f"ПОМИЛКА: дані застарілі, остання свічка {pt} UTC")
     if LIVE.exists():
@@ -160,7 +162,7 @@ def main():
     ev = check(*frames(h1, d4, d1, t1), t0, t1) if t1 > t0 else []
     STATE.write_text(json.dumps({"t": str(t1)}))
     r = daily_regime(d1).trend.iloc[-1]
-    print(f"BTC {price:,.0f} | D1 {({1: 'вгору', 0: 'перехідний', -1: 'вниз'})[int(r)]} | перевірено {t0} -> {t1} UTC")
+    print(f"{NAME} {price:,.0f} | D1 {({1: 'вгору', 0: 'перехідний', -1: 'вниз'})[int(r)]} | перевірено {t0} -> {t1} UTC" + (f" | зсув бази {base:+.1f}" if base else ""))
     if not ev:
         print("ТИХО")
     for k, m in ev:

@@ -1,8 +1,8 @@
 ---
 name: zhurnal
-description: Журнал угод BTC - запис входу і виходу, статистика, розбір помилок. Використовуй, коли користувач зайшов, закрив угоду, хоче підсумки або розбір.
+description: Журнал угод BTC і золота - запис входу і виходу, статистика, розбір помилок. Використовуй, коли користувач зайшов, закрив угоду, хоче підсумки або розбір.
 ---
-# Журнал: `journal/ugody.csv`
+# Журнал: `journal/ugody.csv` (BTC), `journal/ugody_xau.csv` (золото)
 
 Колонки: `id,vidkryto_utc,bik,setup,rezhym_d1,vkhid,stop,tsil,ryzyk_pct,zakryto_utc,vykhid,R,za_planom,notatka`
 - `setup`: vidkat, bos, choch, zniattia, flet, probii_fletu, inshe.

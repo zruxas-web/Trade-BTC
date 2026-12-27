@@ -5,6 +5,7 @@ python3 tools/position.py --deposit 1000 --risk 1 --entry 49900 --stop 48500 --t
 Кілька входів (докупка): --entry 49900,49000 --weights 50,50  -> ризик рахується на ВСЮ позицію.
 """
 import argparse
+from core import UNIT
 
 a = argparse.ArgumentParser()
 a.add_argument("--deposit", type=float, required=True)
@@ -28,16 +29,16 @@ if any(side * (e - a.stop) <= 0 for e in E):
     raise SystemExit("Усі входи мають бути по один бік від стопа")
 avg = sum(w * e for w, e in zip(W, E))
 fee = lambda p: (avg + p) * a.cost / 100
-loss = side * (avg - a.stop) + fee(a.stop)                 # на 1 BTC
+loss = side * (avg - a.stop) + fee(a.stop)                 # на 1 одиницю активу
 money = a.deposit * a.risk / 100
 q = money / loss
 lev = q * avg / a.deposit
 sd = abs(avg - a.stop) / avg * 100
 print(f"{'ЛОНГ' if side == 1 else 'ШОРТ'} | середній вхід {avg:,.1f} | стоп {a.stop:,.1f} ({sd:.2f}%)")
-print(f"РОЗМІР {q:.5f} BTC = {q * avg:,.2f} USDT | це {lev:.2f}x від депозиту | втрата на стопі {money:,.2f} ({a.risk:g}%)")
+print(f"РОЗМІР {q:.5f} {UNIT} = {q * avg:,.2f} USDT | це {lev:.2f}x від депозиту | втрата на стопі {money:,.2f} ({a.risk:g}%)")
 for w, e in zip(W, E):
     if len(E) > 1:
-        print(f"  частина {100 * w:.0f}%: {q * w:.5f} BTC по {e:,.1f}")
+        print(f"  частина {100 * w:.0f}%: {q * w:.5f} {UNIT} по {e:,.1f}")
 mx = int(100 / (2 * sd))
 print(f"Плече на біржі: не більше {max(1, min(mx, 10))}x ізольована, щоб ліквідація була щонайменше вдвічі далі за стоп")
 fd = q * avg * a.funding / 100 * 3 * a.days

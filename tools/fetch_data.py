@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Завантажує історію BTCUSDT perpetual (Binance USD-M) з офіційного публічного архіву.
+"""Завантажує історію з офіційного публічного архіву Binance: BTCUSDT perpetual,
+або ASSET=xau (XAUUSDT perpetual, з 12.2025), або ASSET=paxg (PAXGUSDT спот, з 08.2020).
 
 Результат: data/klines_{1h,4h,1d}.csv.gz, data/funding.csv.gz, data/oi.csv.gz (30 днів) (час у UTC, час ВІДКРИТТЯ свічки).
 Повторний запуск докачує лише відсутні файли (кеш у data/raw).
 """
 import io, sys, zipfile, datetime as dt, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 import pandas as pd
+from core import ASSET, DATA
 
-BASE = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/futures/um"
-SYM = "BTCUSDT"
-DATA = Path(__file__).resolve().parent.parent / "data"
+SYM, KIND, START = {"btc": ("BTCUSDT", "futures/um", (2020, 1)), "xau": ("XAUUSDT", "futures/um", (2025, 12)),
+                    "paxg": ("PAXGUSDT", "spot", (2020, 8))}[ASSET]
+BASE = f"https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/{KIND}"
 RAW = DATA / "raw"
 K = ["open_time", "open", "high", "low", "close", "volume", "close_time",
      "quote_volume", "trades", "taker_buy_base", "taker_buy_quote", "ignore"]
@@ -34,7 +35,7 @@ def get(url):
 
 def months():
     t = dt.datetime.now(dt.timezone.utc).date()
-    y, m = 2020, 1
+    y, m = START
     while (y, m) < (t.year, t.month):
         yield f"{y}-{m:02d}"
         y, m = (y, m + 1) if m < 12 else (y + 1, 1)
@@ -57,12 +58,14 @@ def main():
                 hdr = 0 if p[:9] == b"open_time" else None
                 fr.append(pd.read_csv(io.BytesIO(p), header=hdr, names=K))
             d = pd.concat(fr).drop_duplicates("open_time").sort_values("open_time")
-            d.insert(0, "time", pd.to_datetime(d.open_time, unit="ms"))
+            d.insert(0, "time", pd.to_datetime(d.open_time.where(d.open_time < 10**14, d.open_time // 1000), unit="ms"))   # спот з 2025 у мкс
             d = d[["time", "open", "high", "low", "close", "volume", "taker_buy_base"]]
             d.to_csv(DATA / f"klines_{tf}.csv.gz", index=False)
             step = d.time.diff().dropna()
             print(tf, len(d), d.time.min(), "->", d.time.max(),
                   "| пропуски:", int((step > step.mode()[0]).sum()), "| немає файлів:", miss)
+        if KIND == "spot":
+            return
         parts = ex.map(get, [f"{BASE}/monthly/fundingRate/{SYM}/{SYM}-fundingRate-{m}.zip" for m in months()])
         f = pd.concat([pd.read_csv(io.BytesIO(p)) for p in parts if p])
         f["time"] = pd.to_datetime(f.calc_time, unit="ms").dt.round("s")

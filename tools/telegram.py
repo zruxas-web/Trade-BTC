@@ -8,10 +8,11 @@ python3 tools/telegram.py --wait 100   # чекати до 100 хв на нов�
 Без TELEGRAM_CHAT_ID береться data/telegram_chat. Токен ніколи не друкується.
 """
 import json, os, sys, time, urllib.error, urllib.parse, urllib.request
-from pathlib import Path
+from core import ASSET, DATA
 
 API = "https://api.telegram.org"
-CHAT = Path(__file__).resolve().parent.parent / "data" / "telegram_chat"
+CHAT = DATA / "telegram_chat"
+VAR = "TELEGRAM_CHAT_ID" if ASSET == "btc" else f"TELEGRAM_CHAT_ID_{ASSET.upper()}"   # щоб золото не пішло в канал BTC
 
 
 def call(method, **kw):
@@ -66,11 +67,13 @@ def main():
             print("Порожньо: додай бота адміністратором каналу і напиши там будь-що")
         return
     text = " ".join(sys.argv[1:]) or sys.stdin.read()
-    chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip() or (CHAT.read_text().strip() if CHAT.exists() else "")
+    chat = os.environ.get(VAR, "").strip() or (CHAT.read_text().strip() if CHAT.exists() else "")
     if not text.strip():
         raise SystemExit("Порожній текст")
     if not chat:
-        raise SystemExit("НЕ НАЛАШТОВАНО: немає TELEGRAM_CHAT_ID")
+        raise SystemExit(f"НЕ НАЛАШТОВАНО: немає {VAR}")
+    if ASSET == "xau" and not text.lstrip().startswith("🟡 XAU"):   # канал спільний з BTC: підпис обов'язковий
+        text = "🟡 XAU (золото)\n" + text.lstrip()
     call("sendMessage", chat_id=chat, text=text.strip()[:4000], disable_web_page_preview="true")
     print("НАДІСЛАНО")
 

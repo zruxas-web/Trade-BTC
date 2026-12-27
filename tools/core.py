@@ -1,15 +1,35 @@
 """Спільна логіка: індикатори, свінги, структура ринку, режим. Усе причинне:
 значення на барі i використовує лише дані до закриття бару i включно."""
+import os
 from pathlib import Path
 import numpy as np
 import pandas as pd
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+# Актив: змінна ASSET. btc (за замовчуванням) | xau = ф'ючерс XAUUSDT | paxg = токен золота, лише для довгої історії
+ASSET = os.environ.get("ASSET", "btc").strip().lower()
+NAMES = {"btc": ("BTC", "BTC"), "xau": ("Золото XAUUSDT", "XAU"), "paxg": ("PAXG", "PAXG")}
+if ASSET not in NAMES:
+    raise SystemExit(f"Невідомий ASSET={ASSET}: btc, xau або paxg")
+NAME, UNIT = NAMES[ASSET]
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data" if ASSET == "btc" else ROOT / "data" / ASSET
 SWING = 5          # фрактал: 5 барів зліва і справа (4h => підтвердження через 20 годин)
 
 
 def load(tf):
     return pd.read_csv(DATA / f"klines_{tf}.csv.gz", parse_dates=["time"]).set_index("time")
+
+
+def align(x, ref):
+    """Зсуває live-свічки золота до ціни ф'ючерса: на OKX (і в XAUT/USD) база трохи інша, ніж на Binance.
+    Зсув = медіана різниці закриттів на останніх спільних свічках. Для BTC нічого не міняє."""
+    if ASSET != "xau":
+        return x, 0.0
+    both = x.index.intersection(ref.index)[-24:]
+    if len(both) < 4:
+        raise SystemExit("ПОТРІБНО БІЛЬШЕ СВІЧОК: немає спільних з архівом, збільш outputsize (1h: 72, 4h: 24)")
+    k = float((ref.close[both] - x.close[both]).median())
+    return x + k, k
 
 
 def ema(x, n):

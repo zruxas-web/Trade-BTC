@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Знімок ринку BTC: режим D1, структура 4h, рівні ліквідності, флет, OI, свіжі сигнали.
+"""Знімок ринку (BTC, або золото з ASSET=xau): режим D1, структура 4h, рівні ліквідності, флет, OI, свіжі сигнали.
 
 python3 tools/snapshot.py [--live data/live_4h.csv]
 live = 4h свічки з Twelve Data (datetime;open;high;low;close, UTC). Незакрита свічка
@@ -9,7 +9,7 @@ import argparse
 import numpy as np
 import pandas as pd
 import backtest as bt
-from core import DATA, load, ema, rsi, daily_regime, map_daily, unswept
+from core import ASSET, DATA, NAME, UNIT, align, load, ema, rsi, daily_regime, map_daily, unswept
 
 BAR = pd.Timedelta(hours=4)
 NAMES = {"pullback_ema": "відкат до EMA50 4h за трендом", "bos_break": "BOS за трендом",
@@ -27,7 +27,8 @@ def main():
     price, src = d.close.iloc[-1], "архів Binance"
     if a.live:
         x = pd.read_csv(a.live, sep=";", parse_dates=["datetime"]).set_index("datetime").sort_index()
-        price, src = x.close.iloc[-1], f"Twelve Data, свічка {x.index[-1]}"
+        x, base = align(x, d)
+        price, src = x.close.iloc[-1], f"live, свічка {x.index[-1]}" + (f", зсув бази {base:+.1f}" if base else "")
         x = x[(x.index > d.index[-1]) & (x.index + BAR <= now)]
         d = pd.concat([d, x])
         if (d.index.to_series().diff().dropna() != BAR).any():
@@ -38,7 +39,7 @@ def main():
             d1 = pd.concat([d1, pd.DataFrame({k: dict(open=v.open.iloc[0], high=v.high.max(), low=v.low.min(),
                                                       close=v.close.iloc[-1]) for k, v in full}).T])
     age = (now - d.index[-1] - BAR).total_seconds() / 3600
-    print(f"ЦІНА {price:,.0f} ({src}) | остання закрита 4h: {d.index[-1]} UTC, {age:.1f} год тому")
+    print(f"{NAME} | ЦІНА {price:,.0f} ({src}) | остання закрита 4h: {d.index[-1]} UTC, {age:.1f} год тому")
     if age > 5:
         print("!! ДАНІ ЗАСТАРІЛІ: додай --live")
 
@@ -59,6 +60,9 @@ def main():
     st = s.st
     print(f"СТРУКТУРА 4h: {({1: 'бичача', -1: 'ведмежа', 0: '?'})[st['state'][i]]} | ATR {s.atr[i]:,.0f} "
           f"({100 * s.atr[i] / lc:.1f}%) | EMA50 {s.ema50[i]:,.0f} | RSI {rsi(s.c)[i]:.0f}")
+    med = np.median(s.atr[i - 179:i + 1])
+    if ASSET != "btc" and s.atr[i] < .7 * med:
+        print(f"!! ATR занижений (вихідні або свято), типовий за 30 днів {med:,.0f}: стоп і зони рахуй від нього")
     print("останні події (час закриття свічки, UTC):")
     lab = {1: "BOS вгору", 2: "CHoCH вгору", -1: "BOS вниз", -2: "CHoCH вниз"}
     for k in np.flatnonzero(st["ev"][:i + 1])[-6:]:
@@ -83,7 +87,7 @@ def main():
         m = pd.read_csv(f, parse_dates=["create_time"]).set_index("create_time")
         o = m.sum_open_interest
         ch = lambda k: 100 * (o.iloc[-1] / o.asof(o.index[-1] - pd.Timedelta(days=k)) - 1)
-        print(f"OPEN INTEREST (Binance, на {o.index[-1]}): {o.iloc[-1]:,.0f} BTC | 1д {ch(1):+.1f}% | 7д {ch(7):+.1f}% "
+        print(f"OPEN INTEREST (Binance, на {o.index[-1]}): {o.iloc[-1]:,.0f} {UNIT} | 1д {ch(1):+.1f}% | 7д {ch(7):+.1f}% "
               f"| лонг/шорт акаунтів {m.count_long_short_ratio.iloc[-1]:.2f}")
 
     print("\nСИГНАЛИ за останні 6 закритих свічок (кандидати, не команда входити):")

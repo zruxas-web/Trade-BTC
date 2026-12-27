@@ -60,12 +60,15 @@ k["win"], k["base"] = k.w / k.n, k.b / k.n; k["z"] = (k.win - k.base) / np.sqrt(
 print(k[["n", "win", "base", "z"]].round(3).to_string())
 
 print("== 4. Funding (середнє за 3 дні) і рух за наступні 7 днів")
-f = pd.read_csv(bt.DATA / "funding.csv.gz", parse_dates=["time"]).set_index("time").rate
-fd = f.rolling(9).mean().resample("1D").last()
-y = pd.DataFrame({"f": fd, "n7": c.shift(-7) / c - 1}).dropna()
-y["y"] = np.where(y.index < bt.SPLIT, "20-23", "24-26")
-y["q"] = y.groupby("y").f.transform(lambda v: pd.qcut(v, 5, labels=False))
-print(y.pivot_table(index="q", columns="y", values=["f", "n7"]).round(5).to_string())
+if not (bt.DATA / "funding.csv.gz").exists():
+    f = None; print("немає даних (спот)")
+else:
+  f = pd.read_csv(bt.DATA / "funding.csv.gz", parse_dates=["time"]).set_index("time").rate
+  fd = f.rolling(9).mean().resample("1D").last()
+  y = pd.DataFrame({"f": fd, "n7": c.shift(-7) / c - 1}).dropna()
+  y["y"] = np.where(y.index < bt.SPLIT, "20-23", "24-26")
+  y["q"] = y.groupby("y").f.transform(lambda v: pd.qcut(v, 5, labels=False))
+  print(y.pivot_table(index="q", columns="y", values=["f", "n7"]).round(5).to_string())
 
 print("== 5. Набір позиції на розвороті (CHoCH), вихід trail, у сумі 1R ризику")
 for sg_l, sgs in (("L", [1]), ("S", [-1]), ("L+S", [1, -1])):
