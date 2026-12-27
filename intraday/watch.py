@@ -40,9 +40,9 @@ def resolve(d, t, sg, stop):
     return ("плюс" if sg * f.close.iloc[-1] > e else "мінус", f.index[-1]) if len(f) == 97 else ("відкрита", None)
 
 def text(r):
-    t = (r.t + pd.Timedelta(minutes=15)).tz_localize("UTC").tz_convert("Europe/Kyiv"); a = r.p >= THR_P
+    t = (r.t + pd.Timedelta(minutes=15)).tz_localize("UTC").tz_convert("Europe/Copenhagen"); a = r.p >= THR_P
     return (f"⚡️ ІНТРАДЕЙ · КРИПТО\n\n📊 Інструмент: {NAMES[r.n]}\n⏱ Таймфрейм: 15m\n{'🟢 Напрям: LONG ⬆️' if r.sg == 1 else '🔴 Напрям: SHORT ⬇️'}\n"
-            f"⭐️ Якість: {'A+ (найвища)' if a else 'A (висока)'}\n\n🔎 Підстави: {r.why or 'імпульс і положення ціни'}\n🕒 {t:%d.%m %H:%M} за Києвом, сигнал актуальний 15 хв")
+            f"⭐️ Якість: {'A+ (найвища)' if a else 'A (висока)'}\n\n🔎 Підстави: {r.why or 'імпульс і положення ціни'}\n🕒 {t:%d.%m %H:%M} за Копенгагеном, сигнал актуальний 15 хв")
 
 def pick(c, D, state):
     """одна угода на інструмент одночасно, як у перевірці"""
