@@ -20,12 +20,14 @@ def score(D, last):
     for n in CRYPTO:
         for sg, s in build(n, 15, D[n]).items():
             N = len(s.c); i = np.arange(N); ev = (s.age <= 2) | (s.div > 3) | (s.pat > 0) | (s.choch == 0) | ((s.fage > 1) & (s.fage < 40) & (s.l <= s.ft))
+            ma = pd.Series(s.rsi).rolling(14).mean().to_numpy(); x = (s.rsi > ma) & (sh(s.rsi, 1) <= sh(ma, 1)) & (pd.Series(s.rsi).rolling(20).min().to_numpy() <= 30)
+            rx = (pd.Series(x.astype(float)).rolling(4).max().to_numpy() > 0) & (s.rsi > ma)          # ідея користувача: вихід із зони + перетин жовтої лінії
             q = np.flatnonzero(ev & (i >= N - last)); lowk = pd.Series(s.l).rolling(12).min().to_numpy()
             st = np.minimum(lowk[q] - .15 * s.atr[q], s.c[q] - 4 * s.atr[q]); px = s.c[q] - .5 * s.atr[q]; rk = (px - st) / np.abs(px)
             ok = (s.c[q] - st < 9 * s.atr[q]) & (MK[n][1] / rk < MAXC); q, st = q[ok], st[ok]
             if not len(q): continue
             X = feats(s, ref).iloc[q][B["cols"]].to_numpy("float32"); p = sum(m.predict_proba(X)[:, 1] for m in B["models"]) / len(B["models"])
-            why = [", ".join(w for w, f in (("зняття ліквідності", s.age[j] < 20), ("дивергенція RSI", s.div[j] > 3), ("свічковий патерн", s.pat[j] > 0), ("злам структури (CHoCH)", s.choch[j] < 20),
+            why = [", ".join(w for w, f in (("RSI перетнув жовту лінію після " + ("перепроданості" if sg == 1 else "перекупленості"), rx[j]), ("зняття ліквідності", s.age[j] < 20), ("дивергенція RSI", s.div[j] > 3), ("свічковий патерн", s.pat[j] > 0), ("злам структури (CHoCH)", s.choch[j] < 20),
                    ("ціна у зоні FVG", s.fage[j] < 40 and s.l[j] <= s.ft[j]), ("за трендом H4", s.t4[j] > 0)) if f) for j in q]
             out.append(pd.DataFrame({"t": s.idx[q], "n": n, "sg": sg, "p": p, "stop": sg * st, "close": sg * s.c[q], "why": why}))
     return pd.concat(out).sort_values("t", kind="stable") if out else pd.DataFrame(columns=["t", "n", "sg", "p", "stop", "close", "why"])
