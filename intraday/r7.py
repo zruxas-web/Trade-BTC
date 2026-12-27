@@ -25,5 +25,6 @@ if __name__ == "__main__":
     for b in list(pd.date_range("2024-11-01", "2026-07-01", freq="4MS")) + [LOCK, pd.Timestamp("2026-12-28")]:
         M = fit(base, c, y, a); te = ((T._t >= a) & (T._t < b)).to_numpy(); T.loc[te, "p"] = prob(M, X[te]); a0, a = a, b
     K["p"] = prob(M, K[c].to_numpy("float32")); L = T._t >= LOCK
+    kp = lambda d: d[[x for x in d if x[0] == "_"] + ["p"]].to_pickle; kp(T)("/tmp/claude-0/s/599421155758/scratchpad/T7.pkl"); kp(K)("/tmp/claude-0/s/599421155758/scratchpad/K7.pkl")
     show(T[~L].reset_index(drop=True), "до 09.2026 Binance"); show(T[L].reset_index(drop=True), "09-12.2026 Binance"); show(K[K._t >= LOCK].reset_index(drop=True), "09-12.2026 OKX")
     z = T[L].merge(K, on=["_t", "_n", "_s"]); print("збіг оцінки Binance/OKX: пар", len(z), "кореляція %.3f" % z.p_x.corr(z.p_y), "медіанна різниця %.3f" % (z.p_x - z.p_y).abs().median())

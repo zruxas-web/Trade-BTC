@@ -1,13 +1,15 @@
-"""Крипто-агент інтрадей: BTC, ONDO, HYPE, PEPE, 15m. Надсилає в Telegram лише входи з оцінкою моделі >= 0.741.
+"""Крипто-агент інтрадей: BTC, ONDO, HYPE, PEPE, 15m. Надсилає в Telegram лише входи з оцінкою моделі >= 0.708 (B), >= 0.741 (A).
 python3 intraday/watch.py            # одна перевірка останнього закритого бару, результат у чат, без Telegram
 python3 intraday/watch.py --loop 115 # стежити 115 хв, перевірка після кожного закриття 15m, сигнали в канал
+python3 intraday/watch.py --stats     # вінрейт живих сигналів від START
 python3 intraday/watch.py --replay 30 # що було б за 30 днів, без Telegram
 """
 import fcntl, json, os, subprocess, sys, time, warnings; warnings.filterwarnings("ignore")
 import joblib
 from r3 import *
 from okx import candles
-HERE = Path(__file__).resolve().parent; ST = DIR / "watch_state.json"; THR, THR_P, MAXC = .741, .753, .06
+HERE = Path(__file__).resolve().parent; ST = DIR / "watch_state.json"; THR, THR_P, MAXC = .708, .741, .06
+START, MINN, STOPWR = pd.Timestamp("2026-12-27 21:00"), 50, 62      # живий облік: пауза, якщо за останні 50-100 сигналів WR < 62%
 B = joblib.load(HERE / "model.pkl")
 NAMES = dict(BTC="BTC/USDT", ONDO="ONDO/USDT", HYPE="HYPE/USDT", PEPE="PEPE/USDT")
 
@@ -42,7 +44,7 @@ def resolve(d, t, sg, stop):
 def text(r):
     t = (r.t + pd.Timedelta(minutes=15)).tz_localize("UTC").tz_convert("Europe/Copenhagen"); a = r.p >= THR_P
     return (f"⚡️ ІНТРАДЕЙ · КРИПТО\n\n📊 Інструмент: {NAMES[r.n]}\n⏱ Таймфрейм: 15m\n{'🟢 Напрям: LONG ⬆️' if r.sg == 1 else '🔴 Напрям: SHORT ⬇️'}\n"
-            f"⭐️ Якість: {'A+ (найвища)' if a else 'A (висока)'}\n\n🔎 Підстави: {r.why or 'імпульс і положення ціни'}\n🕒 {t:%d.%m %H:%M} за Копенгагеном, сигнал актуальний 15 хв")
+            f"⭐️ Якість: {'A (найвища)' if a else 'B (хороша)'}\n\n🔎 Підстави: {r.why or 'імпульс і положення ціни'}\n🕒 {t:%d.%m %H:%M} за Копенгагеном, сигнал актуальний 15 хв")
 
 def pick(c, D, state):
     """одна угода на інструмент одночасно, як у перевірці"""
@@ -54,6 +56,14 @@ def pick(c, D, state):
             if end is None or r.t < end: continue
         state[r.n] = {"t": str(r.t), "sg": int(r.sg), "stop": float(r.stop)}; out.append(r)
     return out
+
+def stats():
+    """Живий вінрейт: ті самі сигнали, перераховані зі свічок OKX (модель цих даних не бачила). Файл журналу не потрібен."""
+    D = {n: candles(n) for n in CRYPTO}; k = int((pd.Timestamp.now("UTC").tz_localize(None) - START) / pd.Timedelta(minutes=15)) + 1
+    c = score(D, max(k, 1)); c = c[c.t >= START].sort_values(["t", "p"], ascending=[True, False]).drop_duplicates(["t", "n"]); got = pick(c, D, {})
+    w = [(r, resolve(D[r.n], r.t, r.sg, r.stop)[0]) for r in got]; z = [x == "плюс" for _, x in w if x in ("плюс", "мінус")][-100:]; wr = 100 * sum(z) / len(z) if z else 0
+    print(f"ОБЛІК від {START:%d.%m.%Y}: сигналів {len(w)}, закрито (останні 100) {len(z)}, вінрейт {wr:.0f}%", flush=True)
+    return w, len(z) >= MINN and wr < STOPWR
 
 def once(send):
     now = pd.Timestamp.now("UTC").tz_localize(None); D = {n: candles(n) for n in CRYPTO}; bar = now.floor("15min") - pd.Timedelta(minutes=15)
@@ -73,10 +83,15 @@ if __name__ == "__main__":
         k = int(sys.argv[-1]); D = {n: candles(n, max(270, k + 130)) for n in CRYPTO}; got = pick(score(D, k * 96), D, {})
         for r in got: print(r.t, r.n, "LONG" if r.sg == 1 else "SHORT", f"{r.p:.3f}", resolve(D[r.n], r.t, r.sg, r.stop)[0], "|", r.why)
         w = [resolve(D[r.n], r.t, r.sg, r.stop)[0] for r in got]; print("сигналів", len(w), "плюс", w.count("плюс"), "мінус", w.count("мінус"))
+    elif "--stats" in sys.argv:
+        for r, x in stats()[0]: print(r.t, r.n, "LONG" if r.sg == 1 else "SHORT", f"{r.p:.3f}", x)
     elif "--loop" in sys.argv:
         lk = open(DIR / "watch.lock", "w")
         try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError: print("ВЖЕ ПРАЦЮЄ"); sys.exit()
+        try: bad = stats()[1]
+        except (RuntimeError, OSError) as e: print("ЗБІЙ обліку:", e, flush=True); bad = False
+        if bad: print("ПАУЗА: вінрейт нижче 62%, сигнали не надсилаються, стратегію треба доопрацювати"); sys.exit()
         end = time.time() + 60 * float(sys.argv[-1]); done = None
         while time.time() < end:
             b = int(time.time() // 900)
