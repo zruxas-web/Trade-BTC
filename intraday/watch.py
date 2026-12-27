@@ -44,7 +44,7 @@ def resolve(d, t, sg, stop):
 def text(r):
     t = (r.t + pd.Timedelta(minutes=15)).tz_localize("UTC").tz_convert("Europe/Copenhagen"); a = r.p >= THR_P
     return (f"⚡️ ІНТРАДЕЙ · КРИПТО\n\n📊 Інструмент: {NAMES[r.n]}\n⏱ Таймфрейм: 15m\n{'🟢 Напрям: LONG ⬆️' if r.sg == 1 else '🔴 Напрям: SHORT ⬇️'}\n"
-            f"⭐️ Якість: {'A (найвища)' if a else 'B (хороша)'}\n\n🔎 Підстави: {r.why or 'імпульс і положення ціни'}\n🕒 {t:%d.%m %H:%M} за Копенгагеном, сигнал актуальний 15 хв")
+            f"⭐️ Якість: {'A (найвища)' if a else 'B (хороша)'}\n\n🔎 Підстави: {r.why or 'імпульс і положення ціни'}\n🕒 {t:%d.%m %H:%M}")
 
 def pick(c, D, state):
     """одна угода на інструмент одночасно, як у перевірці"""
