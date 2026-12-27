@@ -74,6 +74,10 @@ def main():
     pw, pm = wk[wk.index < d1.index[-1].normalize()].iloc[-1], mo[mo.index < d1.index[-1].normalize()].iloc[-1]
     print(f"  мин. тиждень {pw.low:,.0f} - {pw.high:,.0f} | мин. місяць {pm.low:,.0f} - {pm.high:,.0f}")
 
+    f = DATA.parent / "rivni.csv"
+    if f.exists():
+        print("  ручні рівні: " + ", ".join(f"{r.vid:,.0f}-{r.do:,.0f}" for r in pd.read_csv(f).itertuples()))
+
     j = i + 1
     print(f"\nДІАПАЗОН 10 днів: {s.rmin[j]:,.0f} - {s.rmax[j]:,.0f}, ціна на "
           f"{100 * (price - s.rmin[j]) / (s.rmax[j] - s.rmin[j]):.0f}% висоти | "

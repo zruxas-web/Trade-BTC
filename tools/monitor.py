@@ -6,25 +6,30 @@ python3 tools/monitor.py <<'X'
 X
 python3 tools/monitor.py --replay 90     # скільки сигналів було б за останні 90 днів
 
-Події: ціна вперше за 24 год підійшла до рівня; зняття ліквідності; BOS/CHoCH 4h;
-зміна режиму D1; різкий рух. Це привід подивитися, а не команда входити.
+СТРАТЕГІЯ: ринок збігся з правилами користувача (strategy.py). УВАГА: ціна вперше за 24 год
+дійшла до важливого рівня (зокрема з rivni.csv) або змінився режим D1; входу ще немає.
 """
 import argparse, contextlib, io, json, sys
 import numpy as np
 import pandas as pd
 import fetch_data
-from core import DATA, load, ema, atr, daily_regime, structure, unswept
+import strategy
+from core import DATA, load, ema, atr, daily_regime, unswept
 
 H, H4, D = pd.Timedelta(hours=1), pd.Timedelta(hours=4), pd.Timedelta(days=1)
 LIVE, STATE = DATA / "live_1h.csv", DATA / "monitor_state.json"
 AGG = dict(open="first", high="max", low="min", close="last")
 NEAR = 0.25            # зона рівня, ATR(4h)
-SHOCK = 1.5            # різкий рух за годину, ATR(4h)
 
 
 def agg(h1, rule, n):
     g = h1.resample(rule)
     return g.agg(AGG)[g.close.count() == n]
+
+
+def manual():
+    f = DATA.parent / "rivni.csv"
+    return list(pd.read_csv(f).itertuples()) if f.exists() else []
 
 
 def levels(d4, d1, a):
@@ -40,6 +45,9 @@ def levels(d4, d1, a):
             q += [(f.high.iloc[-1], f"максимум {nm}", 1), (f.low.iloc[-1], f"мінімум {nm}", -1)]
     e = ema(d1.close.to_numpy(), 50)[-1]
     q.append((e, "EMA50 D1", 1 if e > px else -1))
+    for r in manual():                                             # ближчий край зони
+        sg = 1 if r.vid > px else -1
+        q += [(v, r.notatka, sg) for v in (r.vid, r.do)]
     out = []
     for sg in (1, -1):
         grp = []
@@ -75,27 +83,12 @@ def check(h1, d4, d1, t0, t1):
             back = px < v if sg == 1 else px > v
             st = "зайшли за рівень і повернулися" if thru and back else "пробили рівень" if thru else "підійшли до рівня"
             nm = ", ".join(f"{n} {x:,.0f}" for x, n in zone[:4])
-            ev.append(("РІВЕНЬ", f"{st}: {side} [{nm}]. Зараз {px:,.0f}"))
-    c4 = d4[d4.index + H4 > t0]
-    if len(c4):
-        z = structure(*(d4[k].to_numpy() for k in ("high", "low", "close")))
-        nm = {1: "BOS вгору", -1: "BOS вниз", 2: "CHoCH вгору (можливий розворот)", -2: "CHoCH вниз (можливий розворот)"}
-        for i in range(len(d4) - len(c4), len(d4)):
-            if z["ev"][i]:
-                ev.append(("СТРУКТУРА", f"{nm[z['ev'][i]]}: 4h закрилась {d4.close.iloc[i]:,.0f} за рівнем {z['lvl'][i]:,.0f}"))
-            for sg, L, x, c, j in ((1, z["sl"][i], d4.low, d4.close.iloc[i], z["sli"][i]),
-                                   (-1, z["sh"][i], d4.high, d4.close.iloc[i], z["shi"][i])):
-                if j >= 0 and sg * (x.iloc[i] - L) < 0 < sg * (c - L) and (sg * (x.iloc[j + 1:i] - L) >= 0).all():
-                    ev.append(("ЛІКВІДНІСТЬ", f"знято {'мінімум' if sg == 1 else 'максимум'} {L:,.0f} і 4h закрилась назад на {c:,.0f}: "
-                                              f"можливий рух {'вгору' if sg == 1 else 'вниз'}"))
+            ev.append(("УВАГА", f"{st}: {side} [{nm}]. Зараз {px:,.0f}"))
     if (d1.index[-1] + D) > t0:
         r = daily_regime(d1).trend
         if r.iloc[-1] != r.iloc[-2]:
             w = {1: "висхідний", 0: "перехідний", -1: "низхідний"}
-            ev.append(("ТРЕНД D1", f"режим змінився: {w[int(r.iloc[-2])]} -> {w[int(r.iloc[-1])]}"))
-    for t, b in new.iterrows():
-        if b.high - b.low >= SHOCK * a:
-            ev.append(("РІЗКИЙ РУХ", f"{t:%H:%M} UTC: {100 * (b.close / b.open - 1):+.1f}% за годину, {b.low:,.0f} - {b.high:,.0f}"))
+            ev.append(("УВАГА", f"тренд D1 змінився: {w[int(r.iloc[-2])]} -> {w[int(r.iloc[-1])]}"))
     return ev
 
 
@@ -130,7 +123,9 @@ def main():
         for t in pd.date_range(T - a.replay * D, T, freq="1h"):
             for k, m in check(*frames(h1, d4, d1, t), t - H, t):
                 rows.append((t, k, m))
-        r = pd.DataFrame(rows, columns=["t", "k", "m"])
+        for x in strategy.scan(d4, d1, T - a.replay * D, T):
+            rows.append((x["t"], "СТРАТЕГІЯ " + x["kind"], strategy.text(x)))
+        r = pd.DataFrame(rows, columns=["t", "k", "m"]).sort_values("t")
         print(r.k.value_counts().to_string())
         n = r.groupby("t").size()
         print(f"повідомлень {len(n)} за {a.replay} дн. = {len(n) / a.replay:.1f}/день; тихих днів {a.replay - n.index.normalize().nunique()}")
@@ -157,14 +152,17 @@ def main():
     t1 = h1.index[-1] + H
     t0 = pd.Timestamp(json.loads(STATE.read_text())["t"]) if STATE.exists() else t1 - H
     t0 = max(t0, t1 - 24 * H)
-    ev = check(*frames(h1, d4, d1, t1), t0, t1) if t1 > t0 else []
+    ev = []
+    if t1 > t0:
+        ev = [("СТРАТЕГІЯ " + x["kind"], strategy.text(x)) for x in strategy.scan(d4, d1, t0, t1)]
+        ev += check(*frames(h1, d4, d1, t1), t0, t1)
     STATE.write_text(json.dumps({"t": str(t1)}))
     r = daily_regime(d1).trend.iloc[-1]
     print(f"BTC {price:,.0f} | D1 {({1: 'вгору', 0: 'перехідний', -1: 'вниз'})[int(r)]} | перевірено {t0} -> {t1} UTC")
     if not ev:
         print("ТИХО")
     for k, m in ev:
-        print(f"СИГНАЛ {k}: {m}")
+        print(f"{k}: {m}")
 
 
 if __name__ == "__main__":
