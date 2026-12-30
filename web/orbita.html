@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<title>Орбіта трейдера</title>
+<meta name="claude:search" content="Жива карта команди торгових агентів у вигляді космосу: головний асистент це зірка, агенти це планети. По нитках між ними летять завдання і звіти в реальному часі. Можна натиснути планету, прочитати її розмови або повторити останню розмову. Схоже на карту сонячної системи або монітор роботи агентів.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@500&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{--ink:#f3efe6;--mut:#a7a39b;--line:#2b2a2c;margin:0;color-scheme:dark;background:#08080a;color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 370px;height:100%}
+#stage{position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+header{position:absolute;left:24px;top:20px;right:24px;z-index:3;pointer-events:none}
+h1{font:500 clamp(22px,2.6vw,34px)/1.05 Unbounded,"Golos Text",sans-serif;margin:0 0 8px}
+#now{margin:0;color:var(--mut);font-size:15px}
+#now b{color:var(--ink);font-weight:500}
+.p{position:absolute;z-index:2;transform:translate(-50%,0);background:none;border:0;color:inherit;font:inherit;text-align:center;cursor:pointer;padding:0 6px 6px;width:150px;line-height:1.25}
+.p strong{display:block;font-weight:600;font-size:15px}
+.p span{display:block;font-size:13px;color:var(--mut)}
+.p[data-s=work] span{color:#ffe2a8}
+.p:focus-visible,button:focus-visible{outline:2px solid #ffe2a8;outline-offset:2px;border-radius:8px}
+.b{position:absolute;z-index:4;width:max-content;max-width:min(240px,62vw);background:#f3efe6;color:#121113;border-radius:14px;padding:9px 13px;font-size:14px;line-height:1.35;pointer-events:none;transition:opacity .4s}
+aside{border-left:1px solid var(--line);background:#0f0f12;display:flex;flex-direction:column;height:100%;min-height:0}
+#top{padding:20px 20px 14px;border-bottom:1px solid var(--line)}
+h2{font-size:18px;line-height:1.25;margin:0 0 4px;font-weight:600}
+#role{margin:0 0 12px;color:var(--mut);font-size:14px}
+.btn{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid #47454a;background:none;color:var(--ink);font:500 15px "Golos Text",sans-serif;cursor:pointer}
+.btn:hover{background:#1d1c20}.btn[hidden]{display:none}
+#row{display:flex;gap:8px;flex-wrap:wrap}
+#feed{list-style:none;margin:0;padding:6px 20px 24px;overflow-y:auto;flex:1}
+#feed li{padding:12px 0;border-bottom:1px solid #1f1e22;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+#feed small{display:flex;gap:8px;justify-content:space-between;color:var(--mut);font-size:13px;margin-bottom:3px}
+#feed i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}
+#empty{padding:18px 0;color:var(--mut)}
+@media(max-width:820px){#app{grid-template-columns:minmax(0,1fr);height:auto}#stage{height:min(78vh,620px)}aside{border:0;border-top:1px solid var(--line);height:auto}#feed{overflow:visible}header{left:16px;right:16px;top:14px}#top,#feed{padding-left:16px;padding-right:16px}}
+@media(max-width:480px){.b{max-width:186px;font-size:13px;padding:8px 11px}.p{width:112px}.p strong{font-size:14px}}
+</style></head><body>
+<div id="app">
+<main id="stage"><canvas id="bg"></canvas><canvas id="sky" aria-hidden="true"></canvas>
+<header><h1>Орбіта трейдера</h1><p id="now" aria-live="polite">Підключаюсь до живих даних…</p></header></main>
+<aside><div id="top"><h2 id="who">Переговори</h2><p id="role">Кожне завдання і кожен звіт. Натисни планету, щоб побачити лише її розмови.</p>
+<div id="row"><button class="btn" id="replay">Повторити останню розмову</button><button class="btn" id="all" hidden>Показати всіх</button></div></div>
+<ul id="feed"><li id="empty">Завантажую розмови…</li></ul></aside>
+</div>
+<script>
+{
+const A=[
+ {id:'golovnyi',n:'Головний',r:'Роздає завдання, перевіряє ціни, зводить усі висновки й рахує ризик. З тобою говорить лише він.',c:'#ffd89a',a:0,k:0,z:1.5},
+ {id:'hvyli-krypto',n:'Хвилі: крипта',r:'Хвилі Елліотта й ліквідність по BTC, ZEC, SOL та інших монетах.',c:'#8fd0ea',a:212,k:1,z:1},
+ {id:'hvyli-fond',n:'Хвилі: золото й NASDAQ',r:'Хвилі Елліотта й ліквідність по золоту, NASDAQ і сріблу.',c:'#e3bd74',a:328,k:1,z:.95},
+ {id:'struktura',n:'Структура',r:'Злами структури, імбаланси й ліквідність. Хвиль не рахує, тому дає незалежну думку.',c:'#c9b8b4',a:150,k:1.02,z:.85},
+ {id:'novyny',n:'Новини',r:'Ставка ФРС, економічний календар і новини доби. Попереджає, коли не можна заходити.',c:'#e88a63',a:30,k:1.02,z:1.08},
+ {id:'monitor',n:'Монітор BTC',r:'Щогодини звіряє BTC зі стратегією і пише сигнали в Telegram.',c:'#a9c7ff',a:270,k:.92,z:.6},
+ {id:'drugyi',n:'Другий чат',r:'Окремі погодинні монітори золота і крипти. Працюють самі, сюди звітів не надсилають.',c:'#77757d',a:90,k:1.04,z:.5}];
+const by=Object.fromEntries(A.map(x=>[x.id,x])),$=i=>document.getElementById(i),stage=$('stage'),bg=$('bg'),sky=$('sky'),g=sky.getContext('2d');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,rnd=(s=>()=>(s=s*16807%2147483647)/2147483647)(77);
+let W=0,H=0,D=1,R=30,msgs=[],sel=null,flights=[],first=true,live=false,replaying=false,seen=new Set();
+
+// текстури планет, малюються один раз
+const tex=id=>{const c=document.createElement('canvas');c.width=c.height=240;const x=c.getContext('2d');x.beginPath();x.arc(120,120,119,0,7);x.clip();
+ const band=(y,h,col,w)=>{x.fillStyle=col;x.beginPath();x.moveTo(0,y);for(let i=0;i<=240;i+=12)x.lineTo(i,y+Math.sin(i/38+y)*w);for(let i=240;i>=0;i-=12)x.lineTo(i,y+h+Math.sin(i/31+y)*w);x.fill()};
+ if(id=='hvyli-krypto'){x.fillStyle='#5fa9c9';x.fillRect(0,0,240,240);for(let i=0;i<9;i++)band(i*28-6,9+rnd()*9,i%2?'#a9def0':'#3f86a8',9)}
+ else if(id=='hvyli-fond'){x.fillStyle='#d9b06a';x.fillRect(0,0,240,240);[[20,18,'#f0d39a'],[58,12,'#b98a48'],[86,24,'#ecca8c'],[128,10,'#a87a3c'],[150,20,'#e2bb76'],[188,16,'#b58645']].forEach(b=>band(...b,3))}
+ else if(id=='struktura'){x.fillStyle='#a99894';x.fillRect(0,0,240,240);for(let i=0;i<26;i++){const a=rnd()*240,b=rnd()*240,r=5+rnd()*22;x.fillStyle='#8a7a77';x.beginPath();x.arc(a,b,r,0,7);x.fill();x.fillStyle='#bdadA8';x.beginPath();x.arc(a+r*.16,b+r*.16,r*.82,0,7);x.fill()}}
+ else if(id=='novyny'){x.fillStyle='#d9825c';x.fillRect(0,0,240,240);[[10,20,'#f0b48e'],[46,16,'#b4583a'],[78,22,'#f3c4a0'],[116,14,'#a94d33'],[146,24,'#e9a27c'],[190,18,'#b65e40']].forEach(b=>band(...b,6));x.fillStyle='#8f3a26';x.beginPath();x.ellipse(150,152,30,17,.1,0,7);x.fill();x.fillStyle='#c4694a';x.beginPath();x.ellipse(150,152,19,9,.1,0,7);x.fill()}
+ else{x.fillStyle='#5f5d66';x.fillRect(0,0,240,240);band(60,30,'#6f6d77',12);band(140,40,'#514f58',14)}
+ return c};
+A.forEach(p=>{if(p.a&&p.id!='monitor')p.t=tex(p.id)});
+
+// кнопки-підписи
+A.forEach(p=>{const b=document.createElement('button');b.className='p';b.id='p-'+p.id;b.append(document.createElement('strong'),document.createElement('span'));b.firstChild.textContent=p.n;b.onclick=()=>pick(p.id);stage.append(b);p.el=b});
+
+const size=()=>{D=Math.min(devicePixelRatio||1,2);W=stage.clientWidth;H=stage.clientHeight;for(const c of[bg,sky]){c.width=W*D;c.height=H*D}R=Math.max(21,Math.min(W/19,H/15,46));
+ const x=bg.getContext('2d');x.scale(D,D);x.fillStyle='#08080a';x.fillRect(0,0,W,H);
+ let q=x.createRadialGradient(W*.5,H*.54,0,W*.5,H*.54,Math.max(W,H)*.6);q.addColorStop(0,'#2a1d12');q.addColorStop(.35,'#15100e');q.addColorStop(1,'#08080a');x.fillStyle=q;x.fillRect(0,0,W,H);
+ for(let i=0;i<W*H/2300;i++){const s=rnd();x.globalAlpha=.2+rnd()*.7;x.fillStyle=s>.9?'#ffd9a0':s>.8?'#a9d4ea':'#fff';x.beginPath();x.arc(rnd()*W,rnd()*H,s>.97?1.7:.4+rnd()*.7,0,7);x.fill()}
+ x.globalAlpha=1;x.strokeStyle='rgba(243,239,230,.09)';for(const k of[.45,1,1.32]){x.beginPath();x.ellipse(W/2,H*.54,W*.355*k,H*.31*k,0,0,7);x.stroke()}};
+const pos=(p,t)=>{if(!p.a)return[W/2,H*.54];const w=calm?0:Math.sin(t/5200+p.a)*3.2,q=(p.a+w)*Math.PI/180;return[W/2+Math.cos(q)*W*.355*p.k,H*.54+Math.sin(q)*H*.31*p.k]};
+const ctrl=(a,b,p)=>{const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,s=p.a>90&&p.a<270?1:-1;return[mx+(b[1]-a[1])*.16*s,my-(b[0]-a[0])*.16*s]};
+const at=(a,c,b,u)=>[(1-u)**2*a[0]+2*u*(1-u)*c[0]+u*u*b[0],(1-u)**2*a[1]+2*u*(1-u)*c[1]+u*u*b[1]];
+
+const state=id=>{if(id=='drugyi')return['off','працює окремо'];const m=msgs.find(m=>m.from==id||m.to==id&&m.kind=='task');if(!m)return['idle','чекає завдання'];
+ const age=Date.now()-m.at;if((m.kind=='task'||m.kind=='progress')&&id!='golovnyi'&&age<12e5)return['work',m.kind=='task'?'отримав завдання':'працює'];
+ return['idle',(id=='golovnyi'?'на зв’язку ':'звітував ')+ago(age)]};
+const ago=a=>{const m=Math.round(a/6e4);return m<1?'щойно':m<60?m+' хв тому':m<1440?Math.round(m/60)+' год тому':Math.round(m/1440)+' дн тому'};
+const status=()=>{let w=[];for(const p of A){const[s,t]=state(p.id);p.s=s;p.el.dataset.s=s;p.el.lastChild.textContent=t;if(s=='work')w.push(p.n)}
+ const n=$('now');n.textContent='';if(!live)return n.append('Живі дані недоступні. Відкрий сторінку, увійшовши у свій Claude.');
+ if(replaying)return n.append('Повтор останньої розмови');
+ if(w.length){const b=document.createElement('b');b.textContent=w.join(', ');n.append('Зараз працюють: ',b)}else n.append('Наживо. Усі чекають твого запиту')};
+
+const draw=t=>{g.setTransform(D,0,0,D,0,0);g.clearRect(0,0,W,H);const S=pos(A[0],t);
+ for(const p of A){p.xy=pos(p,t)}
+ for(const p of A.slice(1)){const c=ctrl(S,p.xy,p),w=p.s=='work';g.beginPath();g.moveTo(...S);g.quadraticCurveTo(...c,...p.xy);g.strokeStyle=p.c;g.globalAlpha=p.s=='off'?.22:w?.85:.42;g.lineWidth=w?2:1.2;g.setLineDash(p.s=='off'?[2,7]:w?[10,8]:[]);g.lineDashOffset=w&&!calm?-t/45:0;g.stroke()}
+ g.setLineDash([]);g.globalAlpha=1;
+ // зірка
+ const r=R*1.5,e=calm?1:1+Math.sin(t/900)*.03;let q=g.createRadialGradient(...S,r*.6,...S,r*3.4*e);q.addColorStop(0,'rgba(255,196,110,.62)');q.addColorStop(.3,'rgba(255,160,80,.2)');q.addColorStop(1,'rgba(255,140,60,0)');g.fillStyle=q;g.beginPath();g.arc(...S,r*3.4*e,0,7);g.fill();
+ q=g.createRadialGradient(S[0]-r*.25,S[1]-r*.3,r*.1,...S,r);q.addColorStop(0,'#fffaf0');q.addColorStop(.55,'#ffdf9e');q.addColorStop(1,'#f39a45');g.fillStyle=q;g.beginPath();g.arc(...S,r,0,7);g.fill();
+ for(const p of A.slice(1)){const[x,y]=p.xy,z=R*p.z,L=Math.atan2(S[1]-y,S[0]-x);
+  if(p.s=='work'||sel==p.id){const u=calm?.5:t/1600%1;g.strokeStyle=p.c;g.lineWidth=2;g.globalAlpha=sel==p.id&&p.s!='work'?.8:1-u;g.beginPath();g.arc(x,y,z+7+(p.s=='work'?u*18:0),0,7);g.stroke();g.globalAlpha=1}
+  if(p.id=='monitor'){g.save();g.translate(x,y);g.rotate(-.32+(calm?0:Math.sin(t/3000)*.08));g.fillStyle='#2f5fae';for(const s of[-1,1]){g.fillRect(s>0?z*.55:-z*1.75,-z*.42,z*1.2,z*.84);g.strokeStyle='#9cc0ff';g.lineWidth=1;for(let i=0;i<4;i++)g.strokeRect((s>0?z*.55:-z*1.75)+i*z*.3,-z*.42,z*.3,z*.84)}
+   g.fillStyle='#e9e6df';g.fillRect(-z*.42,-z*.6,z*.84,z*1.2);g.fillStyle='#b5b0a6';g.fillRect(z*.1,-z*.6,z*.32,z*1.2);g.strokeStyle='#e9e6df';g.lineWidth=2;g.beginPath();g.moveTo(0,-z*.6);g.lineTo(0,-z*.95);g.stroke();g.beginPath();g.arc(0,-z*1.05,z*.24,0,Math.PI);g.fill();g.restore();continue}
+  const ring=f=>{if(p.id!='hvyli-fond')return;g.save();g.translate(x,y);g.rotate(-.28);g.lineWidth=z*.2;g.strokeStyle='#cfae78';g.beginPath();g.ellipse(0,0,z*1.72,z*.48,0,f?0:Math.PI,f?Math.PI:7);g.stroke();g.lineWidth=z*.07;g.strokeStyle='#8d7245';g.beginPath();g.ellipse(0,0,z*1.95,z*.56,0,f?0:Math.PI,f?Math.PI:Math.PI*2);g.stroke();g.restore()};
+  ring(0);g.globalAlpha=p.s=='off'?.6:1;g.drawImage(p.t,x-z,y-z,z*2,z*2);g.globalAlpha=1;
+  q=g.createRadialGradient(x+Math.cos(L)*z*.55,y+Math.sin(L)*z*.55,z*.2,x,y,z*1.45);q.addColorStop(0,'rgba(255,240,210,.22)');q.addColorStop(.42,'rgba(8,8,10,.1)');q.addColorStop(.95,'rgba(8,8,10,.93)');g.fillStyle=q;g.beginPath();g.arc(x,y,z+.6,0,7);g.fill();ring(1)}
+ // повідомлення в польоті
+ flights=flights.filter(f=>{const u=(t-f.t0)/f.d;if(u<0)return true;const p=by[f.m.from=='golovnyi'?f.m.to:f.m.from],a=by[f.m.from].xy,b=by[f.m.to].xy,s=S==a?S:pos(A[0],t),c=ctrl(s,p.xy,p);
+  if(u<1){for(let i=calm?0:9;i>=0;i--){const v=Math.max(0,u-i*.018),[x,y]=at(a,c,b,v*v*(3-2*v));g.globalAlpha=(1-i/10)*(i?.5:1);g.fillStyle=i?p.c:'#fff';g.beginPath();g.arc(x,y,Math.max(1.5,6-i*.45),0,7);g.fill()}g.globalAlpha=1;return true}
+  if(!f.b){f.b=document.createElement('div');f.b.className='b';f.b.textContent=f.m.text.length>(W<560?90:150)?f.m.text.slice(0,W<560?87:147)+'…':f.m.text;stage.append(f.b);f.bw=f.b.offsetWidth;f.bh=f.b.offsetHeight}
+  const to=by[f.m.to],z=R*to.z;f.b.style.left=Math.max(10,Math.min(W-f.bw-10,b[0]-f.bw/2))+'px';f.b.style.top=Math.max(82,b[1]-z-f.bh-12)+'px';
+  const left=f.t0+f.d+f.hold-t;if(left<400)f.b.style.opacity=0;if(left<0){f.b.remove();return false}return true});
+ for(const p of A){const[x,y]=p.xy,w=p.el.offsetWidth/2;p.el.style.left=Math.max(w+2,Math.min(W-w-2,x))+'px';p.el.style.top=Math.min(H-44,y+R*p.z*(p.a?1:1)+8)+'px'}};
+const loop=t=>{draw(t);requestAnimationFrame(loop)};
+const send=(m,delay=0)=>{if(by[m.from]&&by[m.to]&&m.from!=m.to)flights.push({m,t0:performance.now()+delay,d:calm?1:1700,hold:Math.min(7000,2600+m.text.length*28)})};
+
+const time=ms=>{const d=new Date(ms),o={hour:'2-digit',minute:'2-digit'};if(d.toDateString()!=new Date().toDateString())Object.assign(o,{day:'2-digit',month:'2-digit'});return d.toLocaleString('uk',o)};
+const feed=()=>{const l=msgs.filter(m=>!sel||m.from==sel||m.to==sel),u=$('feed');u.textContent='';
+ if(!l.length){const e=document.createElement('li');e.id='empty';e.textContent=sel=='drugyi'?'Цей чат працює сам і сюди не пише.':sel?'Розмов ще не було. Попроси головного дати завдання.':'Розмов ще немає. Запитай головного: «що там сьогодні?», і тут з’явиться рух.';u.append(e)}
+ for(const m of l){const li=document.createElement('li'),s=document.createElement('small'),w=document.createElement('span'),i=document.createElement('i'),t=document.createElement('time');i.style.background=(by[m.from]||{}).c||'#fff';w.append(i,((by[m.from]||{}).n||m.from)+' → '+((by[m.to]||{}).n||m.to));t.textContent=time(m.at);s.append(w,t);li.append(s,m.text);u.append(li)}
+ $('replay').disabled=!msgs.length};
+const pick=id=>{sel=sel==id?null:id;const p=by[sel];$('who').textContent=p?p.n:'Переговори';$('role').textContent=p?p.r:'Кожне завдання і кожен звіт. Натисни планету, щоб побачити лише її розмови.';$('all').hidden=!p;feed()};
+$('all').onclick=()=>pick(sel);
+$('replay').onclick=()=>{if(replaying||!msgs.length)return;let i=0;while(i+1<msgs.length&&i<11&&msgs[i].at-msgs[i+1].at<18e5)i++;const l=msgs.slice(0,i+1).reverse();replaying=true;status();let d=0;for(const m of l){send(m,d);d+=2600}setTimeout(()=>{replaying=false;status()},d+3500);if(innerWidth<=820)stage.scrollIntoView({behavior:calm?'auto':'smooth'})};
+
+const take=docs=>{const l=[];for(const s of docs){const m=s.data();if(m&&typeof m.text=='string'&&typeof m.at=='number')l.push({id:s.id,from:String(m.from),to:String(m.to),kind:String(m.kind),text:m.text,at:m.at})}
+ l.sort((a,b)=>b.at-a.at);msgs=l;const fresh=l.filter(m=>!seen.has(m.id)).reverse();l.forEach(m=>seen.add(m.id));if(!first)fresh.slice(-8).forEach((m,i)=>send(m,i*900));first=false;feed();status()};
+const ro=new ResizeObserver(size);ro.observe(stage);size();A.forEach(p=>p.s='idle');status();setInterval(status,15000);
+if(calm){draw(0);setInterval(()=>draw(performance.now()),120)}else requestAnimationFrame(loop);
+(async()=>{let db=null;try{db=await window.claude?.use('db')}catch(e){}
+ if(!db){feed();$('now').textContent='Живі дані недоступні. Відкрий сторінку, увійшовши у свій Claude.';return}
+ live=true;status();const slow=setTimeout(()=>{if(first)$('now').textContent='Дані завантажуються довше, ніж зазвичай…'},10000);
+ db.collection('log').orderBy('at','desc').limit(60).onSnapshot(s=>{clearTimeout(slow);live=true;take(s.docs)},()=>{clearTimeout(slow);live=false;status();feed()})})();
+}
+</script></body></html>

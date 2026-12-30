@@ -28,6 +28,7 @@
 - `docs/znannya.md`: визначення, стратегії, результати перевірки на історії. Читай перед аналізом.
 - `tools/`: `fetch_data.py`, `snapshot.py`, `monitor.py`, `strategy.py` (правила сигналів), `telegram.py`, `position.py`, `backtest.py`, `research.py`, `check_lookahead.py`. Потрібні pandas і numpy.
 - `tools/` для команди: `rynok.py` (живі свічки OKX, хвилі, ліквідність, FVG), `hvyli.py`, `grafik.py` (картинка з перевіркою), `arhiv5m.py`, `hvyli_test.py`.
+- `web/orbita.html`: сторінка «Орбіта трейдера», де користувач наживо бачить розмови агентів. Кожне завдання і звіт записуй туди (як саме: скіл `/komanda`).
 - `rivni.csv`: ручні рівні користувача.
 - `journal/ugody.csv`: журнал. `data/` не комітиться, відновлюється `python3 tools/fetch_data.py` (кілька секунд, якщо є кеш).
 - Архів Binance закінчується вчорашнім днем; сьогоднішні свічки беруться з Twelve Data (`BTC/USD`, UTC, без обсягу).
