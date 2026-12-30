@@ -71,7 +71,7 @@ class Rakh:
 
     def _cor(s, i, j):                      # корекція від i до j; b може зайти за i (неправильна площина)
         g = 1 if s.p[j] > s.p[i] else -1; w = [g * x for x in s.p]
-        if (j - i) % 2 == 0 or w[j] < max(w[i:j + 1]) - .15 * abs(w[j] - w[i]): return None
+        if (j - i) % 2 == 0 or w[j] < max(w[i:j + 1]) - .4 * abs(w[j] - w[i]): return None
         B = None
         for a in range(i + 1, j - 1, 2):
             A = w[a] - w[i]
@@ -79,10 +79,10 @@ class Rakh:
             for b in range(a + 1, j, 2):
                 if w[b] > min(w[a:b + 1]): continue
                 r, C = (w[a] - w[b]) / A, w[j] - w[b]
-                if r < .2 or r > 1.4 or w[j] < w[a] - .15 * A: continue
+                if r < .2 or r > 1.4 or w[j] < w[a] - (.4 if r > 1 else .15) * A: continue   # b вище старту: c може не дійти до a (зміщена)
                 q = (i, a, b, j); f0 = near(C / A, .9, 1.3, 1); m = s.best(a, b, 3)[0]
                 for kind, ra, rb, f in (("зигзаг 5-3-5", 5, 5, near(r, .35, .65, .25)), ("площина 3-3-5", 3, 5, near(r, .9, 1.2, .2)), ("подвійна W-X-Y", 3, 3, .35)):
-                    if kind[0] == "п" and r < .8 and kind[1] == "л" or kind[0] == "з" and r > .8: continue
+                    if kind[1] == "л" and r < .85 or kind[0] == "з" and (r > .9 or w[j] <= w[a]): continue   # площина: b вертає ~90% a; зигзаг: c заходить за a
                     v = (f + f0) / 4 + (s.best(i, a, ra)[0] + m + s.best(b, j, rb)[0]) / 6
                     if not B or v > B[0]: B = v, kind, q
         for a in range(i + 1, j - 3, 2):    # трикутник, що звужується

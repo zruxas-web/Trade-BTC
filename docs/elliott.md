@@ -26,6 +26,7 @@
 - Чергування: 2 різка й глибока, тоді 4 бокова й довша, і навпаки.
 - Канал: лінія через кінці 1 і 3, паралельна через кінець 2 показує, де чекати 4.
 - Типові помилки: змішати ступені; почати з найменшого ТФ; підписати кожен рух; назвати падіння хвилею 2, бо хочеться третьої. Правила відсіюють рахунки, а не доводять улюблений.
+Склад корекцій докладно: таблиця в `konspekt-hvyli.md`. Джерела до неї (прочитано через пошук, самі сторінки з середовища недоступні): [зигзаги](https://elliott-wave-trading.com/education/zigzags), [площини](https://ew-strategy.com/blog/flat-correction-elliott-wave), [трикутник](https://sdk-trading.com/en/elliott-wave/elliott-wave-triangle/), [WXY](https://elliottwaveinsight.com/elliott-wave-academy/elliott-wave-wxy-wxyxz/), [зигзаг чи площина](https://therighttrader.com/learn/elliott-wave-and-cycles/abc-correction).
 Джерела: [StockCharts](https://chartschool.stockcharts.com/table-of-contents/market-analysis/elliott-wave-analysis-articles/guidelines-for-applying-elliott-wave-theory), [Babypips](https://www.babypips.com/learn/forex/the-5-3-wave-patterns), [ew-strategy](https://ew-strategy.com/blog/how-to-count-elliott-waves-pro-method), [traderevolution](https://traderevolution.ru/guide-elliott-wave-theory). Це навчальні сайти, не доказ прибутковості.
 
 ## Ступені

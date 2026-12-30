@@ -5,6 +5,8 @@ python3 tools/grafik.py rozmitka.json out.png
 {"sym":"BTC","tf":"15m","bars":220,"title":"короткий висновок",
  "main":[{"t":"2026-12-30 14:45","p":49235,"x":"1"}, ...],   основний рахунок, час UTC відкриття свічки
  "sub":[[точки],[точки]],                                    нутрощі хвиль: перша точка кожної без підпису (""), далі i-v або a b c
+ "budova":{"2":"5-3-5","4":"3-3-5"}, "dribni":[[точки]],     склад кожної корекції і її найменші рухи (у TradingView видно на 15m і менше)
+ "pidpys":{"4":"3-3-5 + x-y"},                               короткий підпис виду корекції біля хвилі
  "neyasno":{"1":"чому не ділиться"},                         чесне зізнання замість підгонки
  "alt":[...],                                                запасний рахунок (пунктир)
  "impulse":[[ціни точок 0..5]],                              додаткові імпульси для перевірки; підписані 1-5, (1)-(5), i-v
@@ -62,6 +64,9 @@ def main():
         Q = m.get(g, [])
         if not Q: continue
         ax.plot([q["i"] - n0 for q in Q], [q["p"] for q in Q], color=k, lw=1.6 if g == "main" else 1.1, ls=ls, label="основний рахунок" if g == "main" else "запасний рахунок")
+        if g == "main":
+            for q in Q[max([j for j, z in enumerate(Q) if z["x"] == "C"], default=0):]:
+                if q["x"] in m.get("pidpys", {}): ax.annotate(m["pidpys"][q["x"]], (q["i"] - n0, q["p"]), xytext=(0, q["s"] * 42), textcoords="offset points", color=MUT, fontsize=9, ha="center", va="center")
         for q in Q: ax.annotate(q["x"], (q["i"] - n0, q["p"]), xytext=(0, q["s"] * (11 if g == "main" else 25)), textcoords="offset points", color=k, fontsize=fs, weight="bold", ha="center", va="center")
     ends = {q["p"] for q in m.get("main", [])}
     for z in subs:

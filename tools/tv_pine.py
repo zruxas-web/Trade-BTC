@@ -15,6 +15,7 @@ HEAD = '''//@version=6
 // Згенеровано tools/tv_pine.py. Розмітка агентів, не торгова порада. Ціни: ф'ючерси OKX.
 indicator("Команда: хвилі та рівні", shorttitle = "Команда", overlay = true, max_lines_count = 500, max_labels_count = 500, max_boxes_count = 100)
 bool showSub = input.bool(true, "Внутрішні хвилі")
+bool showMin = input.bool(true, "Найменші хвилі (лише 15m і менше)")
 bool showAlt = input.bool(false, "Запасний рахунок")
 bool showLev = input.bool(true, "Рівні, цілі та зони")
 bool showInf = input.bool(true, "Висновок агента")
@@ -25,11 +26,23 @@ color cLev = input.color(color.new(#787b86, 0), "Рівні")
 color cZone = input.color(color.new(#00a888, 80), "Зони")
 color cBad = input.color(color.new(#f23645, 0), "Скасування")
 
+bool isLow = timeframe.in_seconds() <= 900
+// ламана: "секунди/100,ціна,підпис;..." ; mode 0 усі підписи, 1 без останнього
+poly(string s, color c, int w, string st, string sz, int mode) =>
+    array<string> a = str.split(s, ";")
+    int n = array.size(a)
+    for i = 0 to n - 1
+        array<string> z = str.split(array.get(a, i), ",")
+        int t = int(str.tonumber(array.get(z, 0))) * 100000
+        float p = str.tonumber(array.get(z, 1))
+        array<string> o = str.split(array.get(a, i == 0 ? 1 : i - 1), ",")
+        float po = str.tonumber(array.get(o, 1))
+        if i > 0
+            line.new(int(str.tonumber(array.get(o, 0))) * 100000, po, t, p, xloc = xloc.bar_time, color = c, width = w, style = st)
+        string x = array.get(z, 2)
+        if x != "_" and not (mode == 1 and i == n - 1)
+            label.new(t, p, str.replace_all(x, "|", "\\n"), xloc = xloc.bar_time, yloc = yloc.price, style = p > po ? label.style_label_down : label.style_label_up, color = color.new(c, 100), textcolor = c, size = sz)
 onSym(string x) => str.startswith(syminfo.ticker, x)
-seg(int t1, float p1, int t2, float p2, color c, int w, string st) =>
-    line.new(t1, p1, t2, p2, xloc = xloc.bar_time, color = c, width = w, style = st)
-mark(int t, float p, string s, bool up, color c, string sz) =>
-    label.new(t, p, s, xloc = xloc.bar_time, yloc = yloc.price, style = up ? label.style_label_down : label.style_label_up, color = color.new(c, 100), textcolor = c, size = sz)
 level(int t, float p, string s, color c, int w, string st) =>
     int r = time + timeframe.in_seconds() * 1000 * 12
     line.new(t, p, r, p, xloc = xloc.bar_time, color = c, width = w, style = st)
@@ -51,22 +64,25 @@ def block(m):
     if (bad := perevirka(m)): raise SystemExit(f"{s}: " + "\n".join(bad))
     o = [f"\n// {s} {m['tf']}", "if barstate.islastconfirmedhistory and (" + " or ".join(f'onSym("{x}")' for x in TICK.get(s, [s])) + ")"]
     mp = {x["p"] for x in m["main"]}; tail = {z[-1]["p"]: z[-1]["x"] for z in m.get("sub", []) if z[-1]["p"] in mp}   # кінець внутрішньої = кінець великої: один підпис
+    def poly(P, c, w, st, sz, mode, L):
+        assert all(ms(a["t"]) % 100000 == 0 for a in P)
+        return f'poly("' + ";".join(f"{ms(a['t']) // 100000},{a['p']:g},{x or '_'}" for a, x in zip(P, L)) + f'", {c}, {w}, {st}, {sz}, {mode})'
+    tx = lambda x: q(x)[1:-1].replace(",", ".").replace(";", " ")
     if m.get("sub"): o.append("    if showSub")
-    for P in m.get("sub", []):
-        for a, b in zip(P, P[1:]): o.append(f"        seg({ms(a['t'])}, {float(a['p'])}, {ms(b['t'])}, {float(b['p'])}, cSub, 1, line.style_solid)")
-        for i, a in enumerate(P):
-            if a["x"] and a["p"] not in mp: o.append(f"        mark({ms(a['t'])}, {float(a['p'])}, {q(a['x'])}, {str(a['p'] > P[i - 1]['p']).lower()}, cSub, size.small)")
+    for P in m.get("sub", []): o.append("        " + poly(P, "cSub", 1, "line.style_solid", "size.small", int(P[-1]["p"] in mp), [tx(a["x"]) for a in P]))
+    if m.get("dribni"): o.append("    if showMin and isLow")
+    for P in m.get("dribni", []): o.append("        " + poly(P, "cAlt", 1, "line.style_dotted", "size.tiny", 1, [""] + list("12345" if len(P) == 6 else "abc")))
+    lastC = max([j for j, z in enumerate(m["main"]) if z["x"] == "C"], default=0)
     for g, c, w, st, sz in (("main", "cMain", 2, "line.style_solid", "size.normal"), ("alt", "cAlt", 1, "line.style_dashed", "size.small")):
-        P, pad = m.get(g, []), "    "
+        P, L = m.get(g, []), []
         if not P: continue
-        if g == "alt": o.append("    if showAlt"); pad = " " * 8
-        for a, b in zip(P, P[1:]): o.append(f"{pad}seg({ms(a['t'])}, {float(a['p'])}, {ms(b['t'])}, {float(b['p'])}, {c}, {w}, {st})")
-        for i, a in enumerate(P):
+        for i, a in enumerate(P):           # біля ціни дрібний підпис, далі великий, далі вид корекції
             up = a["p"] > (P[i + 1] if i + 1 < len(P) else P[i - 1])["p"]
-            if not a["x"]: continue
-            tx = q(a["x"]); e = tail.get(a["p"]) if g == "main" else None
-            if e and "йде" not in e: tx = q(a["x"])[:-1] + "\\n" + e + '"' if up else '"' + e + "\\n" + q(a["x"])[1:]
-            o.append(f"{pad}mark({ms(a['t'])}, {float(a['p'])}, {tx}, {str(up).lower()}, {c}, {sz})")
+            e = tail.get(a["p"]) if g == "main" else None; k = m.get("pidpys", {}).get(a["x"]) if g == "main" and i >= lastC else None
+            z = [tx(x) for x in (e if e and "йде" not in e else "", a["x"], k) if x] if a["x"] else []
+            L.append("|".join(z[::-1] if up else z))
+        if g == "alt": o.append("    if showAlt")
+        o.append(("        " if g == "alt" else "    ") + poly(P, c, w, st, sz, 0, L))
     o.append("    if showLev"); n = len(o)
     for z in m.get("zones", []): o.append(f"        zone({ms(z['t']) if z.get('t') else first}, {float(z['lo'])}, {float(z['hi'])}, {q(z['x'])})")
     for l in m.get("levels", []): o.append(f"        level({first}, {float(l['p'])}, {q(l['x'])}, cLev, 1, line.style_dotted)")

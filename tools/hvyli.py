@@ -53,11 +53,16 @@ def impulsy(q):
     return [s for _, s in seqs if len(s) > 2]
 
 
+KOR = {"a b c", "a b c x y", "w x y", "w x y x z", "a b c d e"}
+
+
 def perevirka(m):
-    """Перевіряє розмітку агента: дозволені підписи, правила імпульсу і НУТРОЩІ кожної завершеної хвилі після останньої C.
-    Хвилі 1, 3, 5 мусять мати вкладену ламану i-ii-iii-iv-v, хвилі 2 і 4: a-b-c (x-y, d-e). Інакше поясни в "neyasno": {"1": "чому"}."""
-    ok = {"1", "2", "3", "4", "5", "A", "B", "C"}; P, S, err = m.get("main", []), m.get("sub", []), []
+    """Перевіряє розмітку агента: підписи, правила імпульсу і НУТРОЩІ кожної завершеної хвилі після останньої C.
+    1, 3, 5: вкладена ламана i-v. 2, 4: одна з KOR, плюс "budova": {"4": "3-3-5-3-3"} (з чого складається кожна частина)
+    і "dribni": ламані цих частин (5 = п'ять рухів за правилами імпульсу, 3 = три). Не сходиться: поясни в "neyasno"."""
+    ok = {"1", "2", "3", "4", "5", "A", "B", "C"}; P, S, err, N = m.get("main", []), m.get("sub", []), [], m.get("neyasno", {})
     y = lambda q: q["x"].replace("?", "").strip()
+    fd = lambda G, a, b: next((z for z in G if z[0]["p"] == a and z[-1]["p"] == b), None)
     for j, q in enumerate(P):
         if y(q) not in ok and "йде" not in y(q) and not (j == 0 and y(q) == ""): err.append(f"підпис «{q['x']}» не дозволено: початок без підпису, далі 1-5, A-C або «5 йде»")
     for g in [P] + S + [m.get("alt", [])]:
@@ -65,9 +70,32 @@ def perevirka(m):
     c = max([j for j, q in enumerate(P) if y(q) == "C"], default=0)
     for a, b in zip(P[c:], P[c + 1:]):
         w = y(b)
-        if w not in "12345" or w in m.get("neyasno", {}): continue
-        L = next(("".join(y(q) + " " for q in z[1:]).strip() for z in S if z[0]["p"] == a["p"] and z[-1]["p"] == b["p"]), "")
-        if L not in (("i ii iii iv v",) if w in "135" else ("a b c", "a b c x y", "a b c d e")): err.append(f"хвиля {w}: нутрощі «{L or 'не розмічено'}», треба " + ("п'ять хвиль i-v" if w in "135" else "a-b-c"))
+        if w not in "12345" or w in N and not fd(S, a["p"], b["p"]): continue
+        z = fd(S, a["p"], b["p"]); L = " ".join(y(q) for q in z[1:]) if z else ""
+        if w in "135":
+            if L != "i ii iii iv v": err.append(f"хвиля {w}: нутрощі «{L or 'не розмічено'}», треба п'ять хвиль i-v")
+            continue
+        if L not in KOR: err.append(f"хвиля {w}: нутрощі «{L or 'не розмічено'}», треба одне з {sorted(KOR)}"); continue
+        v, bud = [q["p"] for q in z], m.get("budova", {}).get(w, "").split("-"); e = []
+        r, za = abs(v[2] - v[1]) / abs(v[1] - v[0]), (v[3] - v[1]) * (v[1] - v[0]) > 0
+        if len(bud) != len(v) - 1: err.append(f"хвиля {w}: budova має назвати {len(v) - 1} частин, напр. 5-3-5 або 3-3-5"); continue
+        if L == "a b c d e":
+            if w == "2": e.append("трикутник хвилею 2 не буває")
+            if set(bud) != {"3"}: e.append("трикутник це 3-3-3-3-3")
+        elif L.startswith("w"):
+            if r > 1.382: e.append("x більша за 138% від w")
+        elif bud[:3] == ["5", "3", "5"]:
+            if r >= 1: e.append("зигзаг: b зайшла за початок a")
+            if not za: e.append("зигзаг: c не зайшла за кінець a")
+        elif bud[:3] == ["3", "3", "5"]:
+            if r < .85: e.append(f"площина: b вернула лише {r:.0%} від a, треба близько 90%+")
+            if r > 1.4: e.append("площина: b більша за 140% від a")
+        else: e.append(f"будови {'-'.join(bud[:3])} немає: a-b-c це 5-3-5 або 3-3-5")
+        for n, (x, t) in enumerate(zip(v, v[1:])):
+            q = fd(m.get("dribni", []), x, t)
+            if not q or len(q) - 1 != int(bud[n]): e.append(f"частина {n + 1} ({x} > {t}): треба {bud[n]} дрібних рухів у dribni"); continue
+            if bud[n] == "5": e += [f"частина {n + 1}: {k}" for k in porushennya([k["p"] for k in q])]
+        if e and w not in N: err += [f"хвиля {w}: {k}" for k in e]
     return err
 
 
