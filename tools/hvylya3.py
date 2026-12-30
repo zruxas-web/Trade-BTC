@@ -42,6 +42,7 @@ def kandydaty(h, l, c, k, cap=600):
         for q in range(2, len(P)):
             if p[q][1] != 1: continue
             i0, i1, t = P[q - 1][0], P[q][0], P[q][3]; p0, p1 = p[q - 1][0], p[q][0]; L = p1 - p0
+            if L <= 0: continue                                                # мертвий ринок без руху
             u, v = np.searchsorted(Sb, i0), np.searchsorted(Sb, i1)
             w1 = int(v - u) if v < len(Sb) and Sb[u] == i0 and Sb[v] == i1 else 0
             if w1 == 5 and porushennya([S[j][1] * s for j in range(u, v + 1)]): w1 = -5

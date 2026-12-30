@@ -47,12 +47,13 @@ h2{font-size:18px;line-height:1.25;margin:0 0 4px;font-weight:600}
 {
 const A=[
  {id:'golovnyi',n:'Головний',r:'Роздає завдання, перевіряє ціни, зводить усі висновки й рахує ризик. З тобою говорить лише він.',c:'#7f9be0',a:0,k:0,z:1.5},
- {id:'hvyli-krypto',n:'Хвилі: крипта',r:'Хвилі Елліотта й ліквідність по BTC, ZEC, SOL та інших монетах.',c:'#0a93cf',a:212,k:1,z:1},
- {id:'hvyli-fond',n:'Хвилі: золото й NASDAQ',r:'Хвилі Елліотта й ліквідність по золоту, NASDAQ і сріблу.',c:'#d99a00',a:328,k:1,z:.95},
- {id:'struktura',n:'Структура',r:'Злами структури, імбаланси й ліквідність. Хвиль не рахує, тому дає незалежну думку.',c:'#c9156f',a:150,k:1.02,z:.85},
- {id:'novyny',n:'Новини',r:'Ставка ФРС, економічний календар і новини доби. Попереджає, коли не можна заходити.',c:'#dc4a12',a:30,k:1.02,z:1.08},
- {id:'monitor',n:'Монітор BTC',r:'Щогодини звіряє BTC зі стратегією і пише сигнали в Telegram.',c:'#2f9e3c',a:270,k:.95,z:.85},
- {id:'drugyi',n:'Другий чат',r:'Окремі погодинні монітори золота і крипти. Працюють самі, сюди звітів не надсилають.',c:'#5c6475',a:90,k:1.02,z:.6}];
+ {id:'hvyli-krypto',n:'Хвилі: крипта',r:'Хвилі Елліотта по BTC, ZEC, SOL та інших монетах на п’яти таймфреймах. Шукає кінець другої хвилі.',c:'#0a93cf',a:201,k:1,z:1},
+ {id:'hvyli-fond',n:'Хвилі: фонд',r:'Хвилі Елліотта по NASDAQ, золоту і сріблу на п’яти таймфреймах. Шукає кінець другої хвилі.',c:'#d99a00',a:339,k:1,z:1},
+ {id:'teh-krypto',n:'Теханаліз: крипта',r:'Наклонки, рівні, злами структури й імбаланси по крипті. Хвиль не рахує, тому дає незалежну думку.',c:'#c9156f',a:149,k:1.02,z:.92},
+ {id:'teh-fond',n:'Теханаліз: фонд',r:'Наклонки, рівні, злами структури й імбаланси по NASDAQ, золоту і сріблу. Дає незалежну думку.',c:'#7a3fd0',a:31,k:1.02,z:.92},
+ {id:'novyny',n:'Новини',r:'Ставка ФРС, економічний календар і новини доби. Попереджає, коли не можна заходити.',c:'#dc4a12',a:90,k:1.03,z:1},
+ {id:'monitor',n:'Монітор BTC',r:'Щогодини звіряє BTC зі стратегією і пише сигнали в Telegram.',c:'#2f9e3c',a:242,k:1.02,z:.8},
+ {id:'drugyi',n:'Монітор золота',r:'Щогодини стежить за золотом в окремому чаті й сам пише в Telegram. Сюди звітів не надсилає.',c:'#8a7a3c',a:298,k:1.02,z:.7}];
 const by=Object.fromEntries(A.map(x=>[x.id,x])),$=i=>document.getElementById(i),stage=$('stage'),bg=$('bg'),sky=$('sky'),g=sky.getContext('2d');
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,rnd=(s=>()=>(s=s*16807%2147483647)/2147483647)(77);
 let W=0,H=0,D=1,R=30,msgs=[],sel=null,flights=[],first=true,live=false,replaying=false,seen=new Set();
@@ -125,7 +126,7 @@ const send=(m,delay=0)=>{if(by[m.from]&&by[m.to]&&m.from!=m.to)flights.push({m,t
 
 const time=ms=>{const d=new Date(ms),o={hour:'2-digit',minute:'2-digit'};if(d.toDateString()!=new Date().toDateString())Object.assign(o,{day:'2-digit',month:'2-digit'});return d.toLocaleString('uk',o)};
 const feed=()=>{const l=msgs.filter(m=>!sel||m.from==sel||m.to==sel),u=$('feed');u.textContent='';
- if(!l.length){const e=document.createElement('li');e.id='empty';e.textContent=sel=='drugyi'?'Цей чат працює сам і сюди не пише.':sel?'Розмов ще не було. Попроси головного дати завдання.':'Розмов ще немає. Запитай головного: «що там сьогодні?», і тут з’явиться рух.';u.append(e)}
+ if(!l.length){const e=document.createElement('li');e.id='empty';e.textContent=sel=='drugyi'?'Цей монітор працює сам і сюди не пише.':sel?'Розмов ще не було. Попроси головного дати завдання.':'Розмов ще немає. Запитай головного: «що там сьогодні?», і тут з’явиться рух.';u.append(e)}
  for(const m of l){const li=document.createElement('li'),s=document.createElement('small'),w=document.createElement('span'),i=document.createElement('i'),t=document.createElement('time');i.style.background=(by[m.from]||{}).c||'#fff';w.append(i,((by[m.from]||{}).n||m.from)+' → '+((by[m.to]||{}).n||m.to));t.textContent=time(m.at);s.append(w,t);li.append(s,m.text);u.append(li)}
  $('replay').disabled=!msgs.length};
 const pick=id=>{sel=sel==id?null:id;const p=by[sel];$('who').textContent=p?p.n:'Переговори';$('role').textContent=p?p.r:'Кожне завдання і кожен звіт. Натисни зірку, щоб побачити лише її розмови.';$('all').hidden=!p;feed()};
@@ -133,6 +134,8 @@ $('all').onclick=()=>pick(sel);
 $('replay').onclick=()=>{if(replaying||!msgs.length)return;let i=0;while(i+1<msgs.length&&i<11&&msgs[i].at-msgs[i+1].at<18e5)i++;const l=msgs.slice(0,i+1).reverse();replaying=true;status();let d=0;for(const m of l){send(m,d);d+=2600}setTimeout(()=>{replaying=false;status()},d+3500);if(innerWidth<=820)stage.scrollIntoView({behavior:calm?'auto':'smooth'})};
 
 const take=docs=>{const l=[];for(const s of docs){const m=s.data();if(m&&typeof m.text=='string'&&typeof m.at=='number')l.push({id:s.id,from:String(m.from),to:String(m.to),kind:String(m.kind),text:m.text,at:m.at})}
+ // старі записи єдиного аналітика «структура»: тепер їх двоє
+ for(const m of l)for(const k of['from','to'])if(m[k]=='struktura')m[k]=/BTC|ZEC|SOL/.test(m.text)?'teh-krypto':'teh-fond';
  l.sort((a,b)=>b.at-a.at);msgs=l;const fresh=l.filter(m=>!seen.has(m.id)).reverse();l.forEach(m=>seen.add(m.id));if(!first)fresh.slice(-8).forEach((m,i)=>send(m,i*900));first=false;feed();status()};
 const ro=new ResizeObserver(size);ro.observe(stage);size();A.forEach(p=>p.s='idle');status();setInterval(status,15000);
 if(calm){draw(0);setInterval(()=>draw(performance.now()),120)}else requestAnimationFrame(loop);

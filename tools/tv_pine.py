@@ -86,6 +86,9 @@ def block(m):
     o.append("    if showLev"); n = len(o)
     for z in m.get("zones", []): o.append(f"        zone({ms(z['t']) if z.get('t') else first}, {float(z['lo'])}, {float(z['hi'])}, {q(z['x'])})")
     for l in m.get("levels", []): o.append(f"        level({first}, {float(l['p'])}, {q(l['x'])}, cLev, 1, line.style_dotted)")
+    for z in m.get("nakl", []):                 # наклонка: дві точки, продовжуємо на 40 свічок уперед
+        t1, t2 = ms(z["t1"]), ms(z["t2"]); t3 = t2 + 40 * int(pd.Timedelta(m["tf"]).total_seconds() * 1000); y = z["p2"] + (z["p2"] - z["p1"]) / (t2 - t1) * (t3 - t2)
+        o.append(f'        poly("{t1 // 100000},{z["p1"]:g},_;{t3 // 100000},{y:.6g},{tx(z.get("x", "наклонка"))}", cAlt, 2, line.style_solid, size.small, 0)')
     if m.get("invalid"): o.append(f"        level({first}, {float(m['invalid'])}, \"✕ скасування\", cBad, 2, line.style_solid)")
     if len(o) == n: o.pop()
     o.append("    if showInf\n        info(" + q(f"{s} {m['tf']}: {m.get('title', '')}") + ' + "\\nОновлено ' + m.get("upd", "?") + ' (Копенгаген). Навчання, не сигнал")')
