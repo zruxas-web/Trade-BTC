@@ -8,16 +8,18 @@ python3 tools/tv_pine.py
 import json, re, sys
 from pathlib import Path
 import pandas as pd
-from hvyli import porushennya, impulsy
+from hvyli import perevirka
 TV = Path(__file__).resolve().parent.parent / "tv"
 TICK = {"XAU": ["XAU", "GOLD"], "XAG": ["XAG", "SILVER"], "US100": ["US100", "NAS100", "USTEC", "NDX", "NQ"], "BTC": ["BTC", "XBT"]}
 HEAD = '''//@version=6
 // Згенеровано tools/tv_pine.py. Розмітка агентів, не торгова порада. Ціни: ф'ючерси OKX.
 indicator("Команда: хвилі та рівні", shorttitle = "Команда", overlay = true, max_lines_count = 500, max_labels_count = 500, max_boxes_count = 100)
-bool showAlt = input.bool(true, "Запасний рахунок")
+bool showSub = input.bool(true, "Внутрішні хвилі")
+bool showAlt = input.bool(false, "Запасний рахунок")
 bool showLev = input.bool(true, "Рівні, цілі та зони")
 bool showInf = input.bool(true, "Висновок агента")
 color cMain = input.color(color.new(#2962ff, 0), "Основний рахунок")
+color cSub = input.color(color.new(#00a888, 0), "Внутрішні хвилі")
 color cAlt = input.color(color.new(#ff9800, 0), "Запасний рахунок")
 color cLev = input.color(color.new(#787b86, 0), "Рівні")
 color cZone = input.color(color.new(#00a888, 80), "Зони")
@@ -46,11 +48,14 @@ def q(s): return '"' + re.sub(r"\s+", " ", str(s)).replace("\\", "/").replace('"
 
 def block(m):
     s, first = m["sym"], ms(min(x["t"] for g in ("main", "alt") for x in m.get(g, [])))
-    for g in ("main", "alt"):
-        for p in impulsy(m.get(g, [])):
-            bad = porushennya(p, m.get("diagonal", False), True)
-            if bad: raise SystemExit(f"{s} {g}: {bad}")
+    if (bad := perevirka(m)): raise SystemExit(f"{s}: " + "\n".join(bad))
     o = [f"\n// {s} {m['tf']}", "if barstate.islastconfirmedhistory and (" + " or ".join(f'onSym("{x}")' for x in TICK.get(s, [s])) + ")"]
+    mp = {x["p"] for x in m["main"]}; tail = {z[-1]["p"]: z[-1]["x"] for z in m.get("sub", []) if z[-1]["p"] in mp}   # кінець внутрішньої = кінець великої: один підпис
+    if m.get("sub"): o.append("    if showSub")
+    for P in m.get("sub", []):
+        for a, b in zip(P, P[1:]): o.append(f"        seg({ms(a['t'])}, {float(a['p'])}, {ms(b['t'])}, {float(b['p'])}, cSub, 1, line.style_solid)")
+        for i, a in enumerate(P):
+            if a["x"] and a["p"] not in mp: o.append(f"        mark({ms(a['t'])}, {float(a['p'])}, {q(a['x'])}, {str(a['p'] > P[i - 1]['p']).lower()}, cSub, size.small)")
     for g, c, w, st, sz in (("main", "cMain", 2, "line.style_solid", "size.normal"), ("alt", "cAlt", 1, "line.style_dashed", "size.small")):
         P, pad = m.get(g, []), "    "
         if not P: continue
@@ -58,7 +63,10 @@ def block(m):
         for a, b in zip(P, P[1:]): o.append(f"{pad}seg({ms(a['t'])}, {float(a['p'])}, {ms(b['t'])}, {float(b['p'])}, {c}, {w}, {st})")
         for i, a in enumerate(P):
             up = a["p"] > (P[i + 1] if i + 1 < len(P) else P[i - 1])["p"]
-            o.append(f"{pad}mark({ms(a['t'])}, {float(a['p'])}, {q(a['x'])}, {str(up).lower()}, {c}, {sz})")
+            if not a["x"]: continue
+            tx = q(a["x"]); e = tail.get(a["p"]) if g == "main" else None
+            if e and "йде" not in e: tx = q(a["x"])[:-1] + "\\n" + e + '"' if up else '"' + e + "\\n" + q(a["x"])[1:]
+            o.append(f"{pad}mark({ms(a['t'])}, {float(a['p'])}, {tx}, {str(up).lower()}, {c}, {sz})")
     o.append("    if showLev"); n = len(o)
     for z in m.get("zones", []): o.append(f"        zone({ms(z['t']) if z.get('t') else first}, {float(z['lo'])}, {float(z['hi'])}, {q(z['x'])})")
     for l in m.get("levels", []): o.append(f"        level({first}, {float(l['p'])}, {q(l['x'])}, cLev, 1, line.style_dotted)")

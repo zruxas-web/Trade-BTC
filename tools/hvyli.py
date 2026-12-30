@@ -53,6 +53,24 @@ def impulsy(q):
     return [s for _, s in seqs if len(s) > 2]
 
 
+def perevirka(m):
+    """Перевіряє розмітку агента: дозволені підписи, правила імпульсу і НУТРОЩІ кожної завершеної хвилі після останньої C.
+    Хвилі 1, 3, 5 мусять мати вкладену ламану i-ii-iii-iv-v, хвилі 2 і 4: a-b-c (x-y, d-e). Інакше поясни в "neyasno": {"1": "чому"}."""
+    ok = {"1", "2", "3", "4", "5", "A", "B", "C"}; P, S, err = m.get("main", []), m.get("sub", []), []
+    y = lambda q: q["x"].replace("?", "").strip()
+    for j, q in enumerate(P):
+        if y(q) not in ok and "йде" not in y(q) and not (j == 0 and y(q) == ""): err.append(f"підпис «{q['x']}» не дозволено: початок без підпису, далі 1-5, A-C або «5 йде»")
+    for g in [P] + S + [m.get("alt", [])]:
+        for p in impulsy(g): err += [f"імпульс {p}: {b}" for b in porushennya(p, m.get("diagonal", False), True)]
+    c = max([j for j, q in enumerate(P) if y(q) == "C"], default=0)
+    for a, b in zip(P[c:], P[c + 1:]):
+        w = y(b)
+        if w not in "12345" or w in m.get("neyasno", {}): continue
+        L = next(("".join(y(q) + " " for q in z[1:]).strip() for z in S if z[0]["p"] == a["p"] and z[-1]["p"] == b["p"]), "")
+        if L not in (("i ii iii iv v",) if w in "135" else ("a b c", "a b c x y", "a b c d e")): err.append(f"хвиля {w}: нутрощі «{L or 'не розмічено'}», треба " + ("п'ять хвиль i-v" if w in "135" else "a-b-c"))
+    return err
+
+
 def rozmitky(piv, last, price):
     """Автоматичні варіанти на сусідніх поворотах, що закінчуються на поточному русі."""
     out, P = [], [(i, p) for i, p, *_ in piv] + [last[:2]]

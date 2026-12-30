@@ -4,6 +4,8 @@
 python3 tools/grafik.py rozmitka.json out.png
 {"sym":"BTC","tf":"15m","bars":220,"title":"короткий висновок",
  "main":[{"t":"2026-12-30 14:45","p":49235,"x":"1"}, ...],   основний рахунок, час UTC відкриття свічки
+ "sub":[[точки],[точки]],                                    нутрощі хвиль: перша точка кожної без підпису (""), далі i-v або a b c
+ "neyasno":{"1":"чому не ділиться"},                         чесне зізнання замість підгонки
  "alt":[...],                                                запасний рахунок (пунктир)
  "impulse":[[ціни точок 0..5]],                              додаткові імпульси для перевірки; підписані 1-5, (1)-(5), i-v
                                                             в main і alt перевіряються самі ("diagonal": true дозволяє перекриття 4 і 1)
@@ -17,7 +19,7 @@ import numpy as np, pandas as pd
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from core import DATA, atr
-from hvyli import porushennya, impulsy
+from hvyli import porushennya, perevirka
 from rynok import fm
 BG, INK, MUT, GRID, UP, DN, ZN, BAD = "#191919", "#efefef", "#9c9c9c", "#2c2c2c", "#338ced", "#e76624", "#00a888", "#dc3c3d"
 
@@ -25,13 +27,14 @@ BG, INK, MUT, GRID, UP, DN, ZN, BAD = "#191919", "#efefef", "#9c9c9c", "#2c2c2c"
 def main():
     m = json.load(open(sys.argv[1])); d = pd.read_csv(DATA / "live" / f"{m['sym']}_{m['tf']}.csv", parse_dates=["time"], index_col="time")
     h, l, c = (d[k].to_numpy() for k in ("high", "low", "close")); A = atr(h, l, c)[-1]; err = []
-    for g in ("main", "alt"):
-        for q in m.get(g, []):
+    subs = m.get("sub", [])
+    for g, Q in [("main", m.get("main", [])), ("alt", m.get("alt", []))] + [("sub", x) for x in subs]:
+        for q in Q:
             i = d.index.get_indexer([pd.Timestamp(q["t"])])[0]
             if i < 0: err.append(f"{g} {q['x']}: свічки {q['t']} немає в {m['tf']}"); continue
             if min(abs(h[i] - q["p"]), abs(l[i] - q["p"])) > .1 * A: err.append(f"{g} {q['x']}: {q['p']} не екстремум свічки {q['t']} (макс {h[i]}, мін {l[i]})")
             q["i"], q["s"] = i, 1 if abs(h[i] - q["p"]) <= abs(l[i] - q["p"]) else -1
-    for p in m.get("impulse", []) + [x for g in ("main", "alt") for x in impulsy(m.get(g, []))]: err += [f"імпульс {p}: {b}" for b in porushennya(p, m.get("diagonal", False), True)]
+    err += [f"імпульс {p}: {b}" for p in m.get("impulse", []) for b in porushennya(p, m.get("diagonal", False), True)] + perevirka(m)
     if err: raise SystemExit("РОЗМІТКА З ПОМИЛКАМИ:\n" + "\n".join(err))
     first = min([q["i"] for g in ("main", "alt") for q in m.get(g, [])] or [len(d)])
     n0 = max(0, min(len(d) - m.get("bars", 200), first - 8)); v = d.iloc[n0:]; N = len(v); X = np.arange(N)
@@ -60,6 +63,11 @@ def main():
         if not Q: continue
         ax.plot([q["i"] - n0 for q in Q], [q["p"] for q in Q], color=k, lw=1.6 if g == "main" else 1.1, ls=ls, label="основний рахунок" if g == "main" else "запасний рахунок")
         for q in Q: ax.annotate(q["x"], (q["i"] - n0, q["p"]), xytext=(0, q["s"] * (11 if g == "main" else 25)), textcoords="offset points", color=k, fontsize=fs, weight="bold", ha="center", va="center")
+    ends = {q["p"] for q in m.get("main", [])}
+    for z in subs:
+        ax.plot([q["i"] - n0 for q in z], [q["p"] for q in z], color=ZN, lw=1)
+        for q in z:
+            if q["x"]: ax.annotate(q["x"], (q["i"] - n0, q["p"]), xytext=(0, q["s"] * (27 if q["p"] in ends else 9)), textcoords="offset points", color=ZN, fontsize=9.5, ha="center", va="center")
     loc = v.index.tz_localize("UTC").tz_convert("Europe/Copenhagen"); tk = np.linspace(0, N - 1, 8).astype(int)
     ax.set_xticks(tk, [loc[i].strftime("%d.%m\n%H:%M") for i in tk]); ax.tick_params(colors=MUT, length=0, labelsize=8.5); ax.yaxis.set_major_formatter(lambda y, _: fm(y))
     ax.grid(color=GRID, lw=.6); ax.set_axisbelow(True); [s.set_visible(False) for s in ax.spines.values()]
