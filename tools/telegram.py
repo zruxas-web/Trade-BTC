@@ -2,24 +2,31 @@
 """Надсилає повідомлення в Telegram-канал.
 
 python3 tools/telegram.py "текст"      # або текст через stdin
+python3 tools/telegram.py --photo файл.png "підпис"
 python3 tools/telegram.py --find       # показати канали/чати, які бачить бот
 python3 tools/telegram.py --wait 100   # чекати до 100 хв на новий допис у каналі й показати його id
 Змінні середовища: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (число або @назва публічного каналу).
 Без TELEGRAM_CHAT_ID береться data/telegram_chat. Токен ніколи не друкується.
 """
-import json, os, sys, time, urllib.error, urllib.parse, urllib.request
+import json, os, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 from pathlib import Path
 
 API = "https://api.telegram.org"
 CHAT = Path(__file__).resolve().parent.parent / "data" / "telegram_chat"
 
 
-def call(method, **kw):
+def call(method, _photo=None, **kw):
     tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not tok:
         raise SystemExit("НЕ НАЛАШТОВАНО: немає TELEGRAM_BOT_TOKEN")
+    body, head = urllib.parse.urlencode(kw).encode(), {}
+    if _photo:
+        b = uuid.uuid4().hex
+        body = b"".join(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in kw.items())
+        body += f'--{b}\r\nContent-Disposition: form-data; name="photo"; filename="g.png"\r\nContent-Type: image/png\r\n\r\n'.encode() + Path(_photo).read_bytes() + f"\r\n--{b}--\r\n".encode()
+        head = {"Content-Type": f"multipart/form-data; boundary={b}"}
     try:
-        with urllib.request.urlopen(f"{API}/bot{tok}/{method}", urllib.parse.urlencode(kw).encode(), timeout=20) as r:
+        with urllib.request.urlopen(urllib.request.Request(f"{API}/bot{tok}/{method}", body, head), timeout=40) as r:
             return json.load(r)["result"]
     except urllib.error.HTTPError as e:
         try:
@@ -65,12 +72,17 @@ def main():
         if not seen:
             print("Порожньо: додай бота адміністратором каналу і напиши там будь-що")
         return
-    text = " ".join(sys.argv[1:]) or sys.stdin.read()
+    photo = sys.argv[2] if sys.argv[1:2] == ["--photo"] else None
+    text = " ".join(sys.argv[3 if photo else 1:]) or sys.stdin.read()
     chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip() or (CHAT.read_text().strip() if CHAT.exists() else "")
     if not text.strip():
         raise SystemExit("Порожній текст")
     if not chat:
         raise SystemExit("НЕ НАЛАШТОВАНО: немає TELEGRAM_CHAT_ID")
+    if photo:
+        call("sendPhoto", _photo=photo, chat_id=chat, caption=text.strip()[:1000])
+        print("НАДІСЛАНО")
+        return
     call("sendMessage", chat_id=chat, text=text.strip()[:4000], disable_web_page_preview="true")
     print("НАДІСЛАНО")
 

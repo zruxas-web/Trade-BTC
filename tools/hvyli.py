@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Хвилі Елліотта: зигзаг за ATR (причинний), жорсткі правила, пошук розміток, зняття ліквідності, імбаланси.
+Модуль без мережі. Користуються rynok.py, grafik.py, hvyli_test.py."""
+import numpy as np
+
+
+
+def zigzag(h, l, a, k):
+    """Чергові вершини/низи. Новий екстремум підтверджено, коли ціна відійшла від нього на k*ATR.
+    Повертає [(бар, ціна, +1 вершина / -1 низ, бар підтвердження)] і поточний непідтверджений екстремум."""
+    h, l, a = map(np.ndarray.tolist, (h, l, a))
+    out, d = [], 0
+    hi, hii, lo, loi = h[0], 0, l[0], 0
+    for i in range(1, len(h)):
+        t = k * a[i]
+        if h[i] > hi: hi, hii = h[i], i
+        if l[i] < lo: lo, loi = l[i], i
+        if d >= 0 and hii < i and hi - l[i] >= t:
+            out.append((hii, hi, 1, i)); d = -1
+            lo, loi = min((l[j], j) for j in range(hii + 1, i + 1)); hi, hii = h[i], i
+        elif d <= 0 and loi < i and h[i] - lo >= t:
+            out.append((loi, lo, -1, i)); d = 1
+            hi, hii = max((h[j], j) for j in range(loi + 1, i + 1)); lo, loi = l[i], i
+        if d == 1: lo, loi = l[i], i
+        if d == -1: hi, hii = h[i], i
+    return out, ((hii, hi, 1) if d == 1 else (loi, lo, -1))
+
+
+def porushennya(p, diag=False):
+    """Жорсткі правила імпульсу для цін точок 0,1,2[,3[,4[,5]]]. Порожній список = правила дотримано."""
+    s = 1 if p[1] > p[0] else -1
+    q, bad = [s * x for x in p], []
+    if len(q) > 2 and q[2] <= q[0]: bad.append("хвиля 2 зайшла за початок хвилі 1")
+    if len(q) > 3 and q[3] <= q[1]: bad.append("хвиля 3 не вийшла за кінець хвилі 1")
+    if len(q) > 4 and q[4] <= q[1] and not diag: bad.append("хвиля 4 зайшла в зону хвилі 1 (можливо лише в діагоналі)")
+    if len(q) > 5:
+        w1, w3, w5 = q[1] - q[0], q[3] - q[2], q[5] - q[4]
+        if w3 < min(w1, w5): bad.append("хвиля 3 найкоротша")
+        if q[5] <= q[3]: bad.append("хвиля 5 не вийшла за кінець хвилі 3 (усічена, рідкість)")
+    return bad
+
+
+def impulsy(q):
+    """З підписаних точок [{"x": "(1)", "p": ціна}] дістає послідовності 0-1-2-3-4-5 кожного ступеня для перевірки правил."""
+    rom, seqs, cur = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5}, [], {}
+    for j, a in enumerate(q):
+        x = a["x"].replace("?", "").strip(); par = x.startswith("("); y = x.strip("()")
+        deg = "par" if par else "rom" if y in rom else "dig"
+        n = rom.get(y, int(y) if y.isdigit() else -1)
+        if n == 1 and j: cur[deg] = [q[j - 1]["p"], a["p"]]; seqs.append((deg, cur[deg]))
+        elif n > 1 and len(cur.get(deg, [])) == n: cur[deg].append(a["p"])
+    return [s for _, s in seqs if len(s) > 2]
+
+
+def rozmitky(piv, last, price):
+    """Автоматичні варіанти на сусідніх поворотах, що закінчуються на поточному русі."""
+    out, P = [], [(i, p) for i, p, *_ in piv] + [last[:2]]
+    for n, name in ((6, "імпульс 1-5 завершується або завершено, далі корекція"), (5, "хвилі 1-4 є, йде хвиля 5"),
+                    (4, "хвилі 1-3, йде корекція 4"), (3, "хвилі 1-2, можлива хвиля 3")):
+        for back in (0, 1):
+            w = P[len(P) - n - back:len(P) - back] if len(P) >= n + back else []
+            if not w or porushennya([x[1] for x in w]): continue
+            v, s = [x[1] for x in w], 1 if w[1][1] > w[0][1] else -1
+            r2 = abs(v[2] - v[1]) / abs(v[1] - v[0])
+            if not .236 <= r2 < 1: continue
+            if n >= 5 and not .146 <= abs(v[4] - v[3]) / abs(v[3] - v[2]) <= .786: continue
+            alive = n == 6 or s * (price - v[{3: 2, 4: 1, 5: 4}[n]]) >= 0
+            if alive: out.append(dict(name=name, side=s, pts=w, r2=r2))
+    return out
+
+
+def fractals(x, n=5):
+    """Бари, де x є максимумом серед n зліва і n справа."""
+    w = np.lib.stride_tricks.sliding_window_view(x, 2 * n + 1).max(1)
+    return np.flatnonzero(x[n:len(x) - n] == w) + n
+
+
+def znyattya(x, fr, p, c_now, look=200, late=3):
+    """Чи зняв поворот p (вершина ряду x) ліквідність: перейшов за незнятий фрактал, а ціна вже повернулась.
+    Для низів передавай -low і -close."""
+    for f in fr[np.searchsorted(fr, p - look):np.searchsorted(fr, p - 5)][::-1]:
+        if x[p] > x[f] and c_now < x[f] and x[f + 1:max(p - late, f + 1)].max(initial=-np.inf) < x[f]:
+            return int(f)
+    return -1
+
+
+def imbalansy(h, l, a, k=.3):
+    """Незаповнені FVG (ширина >= k*ATR): (сторона, низ зони, верх зони, бар, заповнено %)."""
+    out, N = [], len(h)
+    for i in range(1, N - 1):
+        for s, lo, hi in ((1, h[i - 1], l[i + 1]), (-1, h[i + 1], l[i - 1])):
+            if hi - lo < k * a[i]: continue
+            r = (hi - l[i + 2:].min(initial=hi) if s == 1 else h[i + 2:].max(initial=lo) - lo) / (hi - lo)
+            if r < 1: out.append((s, lo, hi, i, max(r, 0) * 100))
+    return out
