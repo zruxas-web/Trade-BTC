@@ -23,7 +23,7 @@ color cLev = input.color(color.new(#787b86, 0), "Рівні")
 color cZone = input.color(color.new(#00a888, 80), "Зони")
 color cBad = input.color(color.new(#f23645, 0), "Скасування")
 
-is(string x) => str.startswith(syminfo.ticker, x)
+onSym(string x) => str.startswith(syminfo.ticker, x)
 seg(int t1, float p1, int t2, float p2, color c, int w, string st) =>
     line.new(t1, p1, t2, p2, xloc = xloc.bar_time, color = c, width = w, style = st)
 mark(int t, float p, string s, bool up, color c, string sz) =>
@@ -50,7 +50,7 @@ def block(m):
         for p in impulsy(m.get(g, [])):
             bad = porushennya(p, m.get("diagonal", False), True)
             if bad: raise SystemExit(f"{s} {g}: {bad}")
-    o = [f"\n// {s} {m['tf']}", "if barstate.islastconfirmedhistory and (" + " or ".join(f'is("{x}")' for x in TICK.get(s, [s])) + ")"]
+    o = [f"\n// {s} {m['tf']}", "if barstate.islastconfirmedhistory and (" + " or ".join(f'onSym("{x}")' for x in TICK.get(s, [s])) + ")"]
     for g, c, w, st, sz in (("main", "cMain", 2, "line.style_solid", "size.normal"), ("alt", "cAlt", 1, "line.style_dashed", "size.small")):
         P, pad = m.get(g, []), "    "
         if not P: continue

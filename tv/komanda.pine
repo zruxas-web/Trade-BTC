@@ -10,7 +10,7 @@ color cLev = input.color(color.new(#787b86, 0), "Рівні")
 color cZone = input.color(color.new(#00a888, 80), "Зони")
 color cBad = input.color(color.new(#f23645, 0), "Скасування")
 
-is(string x) => str.startswith(syminfo.ticker, x)
+onSym(string x) => str.startswith(syminfo.ticker, x)
 seg(int t1, float p1, int t2, float p2, color c, int w, string st) =>
     line.new(t1, p1, t2, p2, xloc = xloc.bar_time, color = c, width = w, style = st)
 mark(int t, float p, string s, bool up, color c, string sz) =>
@@ -26,7 +26,7 @@ info(string s) =>
     table.cell(t, 0, 0, s, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_left)
 
 // BTC 1h
-if barstate.islastconfirmedhistory and (is("BTC") or is("XBT"))
+if barstate.islastconfirmedhistory and (onSym("BTC") or onSym("XBT"))
     seg(1798038000000, 46106.4, 1798056000000, 47350.0, cMain, 2, line.style_solid)
     seg(1798056000000, 47350.0, 1798059600000, 46815.0, cMain, 2, line.style_solid)
     seg(1798059600000, 46815.0, 1798128000000, 49970.0, cMain, 2, line.style_solid)
@@ -39,6 +39,7 @@ if barstate.islastconfirmedhistory and (is("BTC") or is("XBT"))
     seg(1798506000000, 49300.0, 1798603200000, 47660.3, cMain, 2, line.style_solid)
     seg(1798603200000, 47660.3, 1798639200000, 49235.4, cMain, 2, line.style_solid)
     seg(1798639200000, 49235.4, 1798653600000, 48168.1, cMain, 2, line.style_solid)
+    seg(1798653600000, 48168.1, 1798668000000, 50000.0, cMain, 2, line.style_solid)
     mark(1798038000000, 46106.4, "0", false, cMain, size.normal)
     mark(1798056000000, 47350.0, "(1)", true, cMain, size.normal)
     mark(1798059600000, 46815.0, "(2)", false, cMain, size.normal)
@@ -52,24 +53,19 @@ if barstate.islastconfirmedhistory and (is("BTC") or is("XBT"))
     mark(1798603200000, 47660.3, "зайва 5 = C?", false, cMain, size.normal)
     mark(1798639200000, 49235.4, "1?", true, cMain, size.normal)
     mark(1798653600000, 48168.1, "2?", false, cMain, size.normal)
-    if showAlt
-        seg(1798390800000, 50440.0, 1798441200000, 47650.0, cAlt, 1, line.style_dashed)
-        seg(1798441200000, 47650.0, 1798639200000, 49235.4, cAlt, 1, line.style_dashed)
-        mark(1798390800000, 50440.0, "[0]", true, cAlt, size.small)
-        mark(1798441200000, 47650.0, "[1]", false, cAlt, size.small)
-        mark(1798639200000, 49235.4, "[2]?", true, cAlt, size.small)
+    mark(1798668000000, 50000.0, "3?", true, cMain, size.normal)
     if showLev
         zone(1798639200000, 48262.0, 48447.9, "зона 50-61.8%")
         level(1798038000000, 48032.0, "76.4%", cLev, 1, line.style_dotted)
-        level(1798038000000, 49300.0, "ліквідність", cLev, 1, line.style_dotted)
+        level(1798038000000, 49300.0, "ліквідність, знято", cLev, 1, line.style_dotted)
         level(1798038000000, 50208.8, "TP1 161.8%", cLev, 1, line.style_dotted)
         level(1798038000000, 51238.9, "TP2 227.2%", cLev, 1, line.style_dotted)
         level(1798038000000, 47660.3, "✕ скасування", cBad, 2, line.style_solid)
     if showInf
-        info("BTC 1h: 5 хвиль і ABC є, але нова 1-2 після них не чиста: чекаємо" + "\nОновлено 30.12 23:15 (Копенгаген). Навчання, не сигнал")
+        info("BTC 1h: ціна вийшла вище 49,300, запасний шорт скасовано. Не наздоганяти, чекати відкату" + "\nОновлено 30.12 23:35 (Копенгаген). Навчання, не сигнал")
 
 // XAU 15m
-if barstate.islastconfirmedhistory and (is("XAU") or is("GOLD"))
+if barstate.islastconfirmedhistory and (onSym("XAU") or onSym("GOLD"))
     seg(1798398900000, 3665.0, 1798429500000, 3591.4, cMain, 2, line.style_solid)
     seg(1798429500000, 3591.4, 1798533000000, 3630.0, cMain, 2, line.style_solid)
     seg(1798533000000, 3630.0, 1798592400000, 3537.1, cMain, 2, line.style_solid)
