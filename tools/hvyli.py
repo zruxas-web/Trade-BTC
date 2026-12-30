@@ -26,11 +26,12 @@ def zigzag(h, l, a, k):
     return out, ((hii, hi, 1) if d == 1 else (loi, lo, -1))
 
 
-def porushennya(p, diag=False):
+def porushennya(p, diag=False, konspekt=False):
     """Жорсткі правила імпульсу для цін точок 0,1,2[,3[,4[,5]]]. Порожній список = правила дотримано."""
     s = 1 if p[1] > p[0] else -1
     q, bad = [s * x for x in p], []
     if len(q) > 2 and q[2] <= q[0]: bad.append("хвиля 2 зайшла за початок хвилі 1")
+    elif konspekt and len(q) > 2 and (q[1] - q[2]) / (q[1] - q[0]) > .764: bad.append("хвиля 2 глибша за 76.4% (конспект користувача)")
     if len(q) > 3 and q[3] <= q[1]: bad.append("хвиля 3 не вийшла за кінець хвилі 1")
     if len(q) > 4 and q[4] <= q[1] and not diag: bad.append("хвиля 4 зайшла в зону хвилі 1 (можливо лише в діагоналі)")
     if len(q) > 5:

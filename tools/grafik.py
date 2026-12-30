@@ -31,7 +31,7 @@ def main():
             if i < 0: err.append(f"{g} {q['x']}: свічки {q['t']} немає в {m['tf']}"); continue
             if min(abs(h[i] - q["p"]), abs(l[i] - q["p"])) > .1 * A: err.append(f"{g} {q['x']}: {q['p']} не екстремум свічки {q['t']} (макс {h[i]}, мін {l[i]})")
             q["i"], q["s"] = i, 1 if abs(h[i] - q["p"]) <= abs(l[i] - q["p"]) else -1
-    for p in m.get("impulse", []) + [x for g in ("main", "alt") for x in impulsy(m.get(g, []))]: err += [f"імпульс {p}: {b}" for b in porushennya(p, m.get("diagonal", False))]
+    for p in m.get("impulse", []) + [x for g in ("main", "alt") for x in impulsy(m.get(g, []))]: err += [f"імпульс {p}: {b}" for b in porushennya(p, m.get("diagonal", False), True)]
     if err: raise SystemExit("РОЗМІТКА З ПОМИЛКАМИ:\n" + "\n".join(err))
     first = min([q["i"] for g in ("main", "alt") for q in m.get(g, [])] or [len(d)])
     n0 = max(0, min(len(d) - m.get("bars", 200), first - 8)); v = d.iloc[n0:]; N = len(v); X = np.arange(N)
