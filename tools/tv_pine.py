@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Збирає індикатор TradingView (Pine v6) з розміток агентів tv/<SYM>.json (формат grafik.py) у tv/komanda.pine.
+
+python3 tools/tv_pine.py
+Один індикатор на всі ринки: показує розмітку того інструмента, який відкрито. Компіляцію перевіряє сервер TradingView
+під час збереження (update_pine_script), локально вона НЕ перевіряється.
+"""
+import json, re, sys
+from pathlib import Path
+import pandas as pd
+from hvyli import porushennya, impulsy
+TV = Path(__file__).resolve().parent.parent / "tv"
+TICK = {"XAU": ["XAU", "GOLD"], "XAG": ["XAG", "SILVER"], "US100": ["US100", "NAS100", "USTEC", "NDX", "NQ"], "BTC": ["BTC", "XBT"]}
+HEAD = '''//@version=6
+// Згенеровано tools/tv_pine.py. Розмітка агентів, не торгова порада. Ціни: ф'ючерси OKX.
+indicator("Команда: хвилі та рівні", shorttitle = "Команда", overlay = true, max_lines_count = 500, max_labels_count = 500, max_boxes_count = 100)
+bool showAlt = input.bool(true, "Запасний рахунок")
+bool showLev = input.bool(true, "Рівні, цілі та зони")
+bool showInf = input.bool(true, "Висновок агента")
+color cMain = input.color(color.new(#2962ff, 0), "Основний рахунок")
+color cAlt = input.color(color.new(#ff9800, 0), "Запасний рахунок")
+color cLev = input.color(color.new(#787b86, 0), "Рівні")
+color cZone = input.color(color.new(#00a888, 80), "Зони")
+color cBad = input.color(color.new(#f23645, 0), "Скасування")
+
+is(string x) => str.startswith(syminfo.ticker, x)
+seg(int t1, float p1, int t2, float p2, color c, int w, string st) =>
+    line.new(t1, p1, t2, p2, xloc = xloc.bar_time, color = c, width = w, style = st)
+mark(int t, float p, string s, bool up, color c, string sz) =>
+    label.new(t, p, s, xloc = xloc.bar_time, yloc = yloc.price, style = up ? label.style_label_down : label.style_label_up, color = color.new(c, 100), textcolor = c, size = sz)
+level(int t, float p, string s, color c, int w, string st) =>
+    int r = time + timeframe.in_seconds() * 1000 * 12
+    line.new(t, p, r, p, xloc = xloc.bar_time, color = c, width = w, style = st)
+    label.new(r, p, s, xloc = xloc.bar_time, yloc = yloc.price, style = label.style_label_left, color = color.new(c, 100), textcolor = c, size = size.small)
+zone(int t, float lo, float hi, string s) =>
+    box.new(t, hi, time + timeframe.in_seconds() * 1000 * 12, lo, xloc = xloc.bar_time, border_color = color.new(cZone, 50), bgcolor = cZone, text = s, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_right)
+info(string s) =>
+    table t = table.new(position.top_right, 1, 1, bgcolor = color.new(chart.bg_color, 20), border_width = 1, border_color = cLev)
+    table.cell(t, 0, 0, s, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_left)
+'''
+
+
+def ms(t): return int(pd.Timestamp(t).timestamp() * 1000)
+def q(s): return '"' + re.sub(r"\s+", " ", str(s)).replace("\\", "/").replace('"', "'") + '"'
+
+
+def block(m):
+    s, first = m["sym"], ms(min(x["t"] for g in ("main", "alt") for x in m.get(g, [])))
+    for g in ("main", "alt"):
+        for p in impulsy(m.get(g, [])):
+            bad = porushennya(p, m.get("diagonal", False), True)
+            if bad: raise SystemExit(f"{s} {g}: {bad}")
+    o = [f"\n// {s} {m['tf']}", "if barstate.islastconfirmedhistory and (" + " or ".join(f'is("{x}")' for x in TICK.get(s, [s])) + ")"]
+    for g, c, w, st, sz in (("main", "cMain", 2, "line.style_solid", "size.normal"), ("alt", "cAlt", 1, "line.style_dashed", "size.small")):
+        P, pad = m.get(g, []), "    "
+        if not P: continue
+        if g == "alt": o.append("    if showAlt"); pad = " " * 8
+        for a, b in zip(P, P[1:]): o.append(f"{pad}seg({ms(a['t'])}, {float(a['p'])}, {ms(b['t'])}, {float(b['p'])}, {c}, {w}, {st})")
+        for i, a in enumerate(P):
+            up = a["p"] > (P[i + 1] if i + 1 < len(P) else P[i - 1])["p"]
+            o.append(f"{pad}mark({ms(a['t'])}, {float(a['p'])}, {q(a['x'])}, {str(up).lower()}, {c}, {sz})")
+    o.append("    if showLev"); n = len(o)
+    for z in m.get("zones", []): o.append(f"        zone({ms(z['t']) if z.get('t') else first}, {float(z['lo'])}, {float(z['hi'])}, {q(z['x'])})")
+    for l in m.get("levels", []): o.append(f"        level({first}, {float(l['p'])}, {q(l['x'])}, cLev, 1, line.style_dotted)")
+    if m.get("invalid"): o.append(f"        level({first}, {float(m['invalid'])}, \"✕ скасування\", cBad, 2, line.style_solid)")
+    if len(o) == n: o.pop()
+    o.append("    if showInf\n        info(" + q(f"{s} {m['tf']}: {m.get('title', '')}") + ' + "\\nОновлено ' + m.get("upd", "?") + ' (Копенгаген). Навчання, не сигнал")')
+    return "\n".join(o)
+
+
+if __name__ == "__main__":
+    M = [json.loads(p.read_text()) for p in sorted(TV.glob("*.json"))]
+    code = HEAD + "\n".join(map(block, M)) + "\n"
+    (TV / "komanda.pine").write_text(code); print("tv/komanda.pine", len(code), "символів:", ", ".join(m["sym"] for m in M))
