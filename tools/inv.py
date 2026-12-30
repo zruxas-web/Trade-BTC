@@ -2,6 +2,7 @@
 """INV: рівні за конспектом користувача (docs/konspekt-inv.md). Усе причинне: лише закриті свічки.
 
 python3 tools/inv.py BTC [1w 1d 4h 1h]    # живі рівні, фаза, запас ходу, події останніх свічок (OKX)
+python3 tools/inv.py --skan               # щогодинна перевірка всіх ринків: готовий текст для Telegram або ТИХО (пам'ять data/skan_inv.json)
 Рівень: основа + підтвердження (2 точки в межах 0.35 ATR, один закол дозволено) АБО край сильного руху (1 точка).
 Видаляємо: пробитий в обидва боки, або другий закол, поки дотиків менше 4. Після пробою рівень стає дзеркальним.
 Події: пробій / відбій / ЛП (хибний пробій і повернення) / дзеркало (повернення до пробитого рівня з іншого боку).
@@ -83,7 +84,52 @@ def zapas(h, l, n=30):
     return r.mean()
 
 
+ZN = {"BTC": "🟠", "ZEC": "🔵", "SOL": "🔵", "XAU": "🟡", "US100": "🟢"}
+
+
+def syhnal(sym, d, D):
+    """Робочий сигнал: рівень 4h, 3+ дотики, закриття за рівнем, за трендом дня. [(стадія, ключ, текст)]; стадія ПРОБІЙ або ЗАКРІПЛЕННЯ (друге закриття за рівнем)."""
+    from rynok import fm
+    from skaner import tm
+    h, l, c = (d[x].to_numpy() for x in ("high", "low", "close")); E, G, a, _ = inv(h, l, c); N = len(c); em = D["close"].ewm(span=50).mean(); out = {}
+    for e in E:
+        i, s, y = e["i"], e["s"], e["y"]
+        if e["vid"] != "пробій" or e["n"] < 3 or i < N - 2: continue
+        t0 = d.index[i] + (d.index[1] - d.index[0]); k = D.index.searchsorted(t0 - (D.index[1] - D.index[0]), side="right") - 1
+        if (D["close"].iloc[k] - em.iloc[k]) * s <= 0 or (i == N - 2 and (c[-1] - y) * s <= 0): continue
+        st = (l[i - 5:i + 1].min() - .1 * a[i]) if s == 1 else (h[i - 5:i + 1].max() + .1 * a[i]); vid = "ПРОБІЙ" if i == N - 1 else "ЗАКРІПЛЕННЯ"; px = c[-1]; r = abs(px - st); nx = e["nx"] - (px - y) * s
+        t = [f"{ZN.get(sym, '⚪')} {sym} | INV | {vid} | {'ЛОНГ' if s == 1 else 'ШОРТ'}",
+             f"4h закрилась {'вище' if s == 1 else 'нижче'} рівня {fm(y)} (дотиків: {e['n']}), тренд дня {'вгору' if s == 1 else 'вниз'}." if vid == "ПРОБІЙ" else f"Друга свічка 4h теж закрилась {'вище' if s == 1 else 'нижче'} {fm(y)}: ціна закріпилась.",
+             f"Ціна {fm(px)} · стоп {fm(st)} ({r / px:.1%}) · ціль 1:3 {fm(px + 3 * r * s)}",
+             f"Перешкода: рівень {fm(y + e['nx'] * s)}, до нього {nx / r:.1f}R" + (": замало для 1:3" if nx < 3 * r else "") if 0 < nx < np.inf else "Перешкод до цілі не видно",
+             "Закріплення ще немає: обережніше дочекатись другої свічки 4h." if vid == "ПРОБІЙ" else "",
+             f"Скасовує: закриття 4h назад за {fm(y)} · ризик до 1%", ("Історія: +0.38R на угоду, у плюс 32% (2023-24 лише +0.12R)." if vid == "ПРОБІЙ" else "Історія входу після закріплення: +0.31R на угоду, у плюс 30% (2023-24 лише +0.08R).") + " Не гарантія."]
+        if sym in ("XAU", "US100"): t[-1] += " По цьому ринку історія коротка."
+        old = out.get((vid, s))
+        if not old or e["n"] > old[2]: out[vid, s] = (f"{sym} {vid} {s} {d.index[i]:%m%d%H}", "\n".join(x for x in t if x), e["n"])
+    return [(k[0], v[0], v[1]) for k, v in out.items()]
+
+
+def skan():
+    import json, time
+    from concurrent.futures import ThreadPoolExecutor
+    from core import DATA
+    from rynok import candles
+    mem = DATA / "skan_inv.json"; old = json.loads(mem.read_text()) if mem.exists() else {}; new = {}
+    def f(s):
+        try: return syhnal(s, candles(s, "4h", 900), candles(s, "1d", 300))
+        except (SystemExit, Exception) as e: return str(e)[:80] or "помилка"
+    with ThreadPoolExecutor(5) as ex: R = dict(zip(ZN, ex.map(f, ZN)))
+    for s, X in R.items():
+        if isinstance(X, str): print(f"INV БЕЗ ДАНИХ {s}: {X}"); continue
+        for _, k, t in X:
+            if k not in old: new[k] = time.time(); print("--- НАДІСЛАТИ ---\n" + t)
+    if not new: print("INV: ТИХО")
+    mem.write_text(json.dumps({**{k: v for k, v in old.items() if time.time() - v < 30 * 86400}, **new}))
+
+
 if __name__ == "__main__":
+    if "--skan" in sys.argv: skan(); raise SystemExit
     from concurrent.futures import ThreadPoolExecutor
     from rynok import candles, fm
     from skaner import tm
@@ -107,6 +153,6 @@ if __name__ == "__main__":
             print(f"ПОРУЧ {fm(g['y'])}, пробій {'вгору ЛОНГ' if s == 1 else 'вниз ШОРТ'} ({'за трендом дня' if s == tr else 'ПРОТИ тренду дня'}): дотиків {g['n']}, передумови: {', '.join(pr) or 'немає'}; технічний стоп {fm(st)}, 1:3 = {fm(g['y'] + 3 * r * s)}, вільно до наступного рівня {'без перешкод' if nx is None else f'{nx / r:.1f}R'}")
         for e in E:
             if e["i"] >= N - 3 and e["vid"] == "пробій":
-                k = e["i"]; s = e["s"]; st = (l[k - 5:k + 1].min() - .1 * a[k]) if s == 1 else (h[k - 5:k + 1].max() + .1 * a[k]); ok = tf in ("4h", "1d") and e["n"] >= 3 and s == tr
+                k = e["i"]; s = e["s"]; st = (l[k - 5:k + 1].min() - .1 * a[k]) if s == 1 else (h[k - 5:k + 1].max() + .1 * a[k]); ok = tf == "4h" and e["n"] >= 3 and s == tr
                 print(f"{'СИГНАЛ' if ok else 'ПОДІЯ'} {tm(d.index[k])}: пробій {fm(e['y'])} {'ЛОНГ' if s == 1 else 'ШОРТ'}, дотиків {e['n']}, {'за трендом дня' if s == tr else 'ПРОТИ тренду дня'}, закриття {fm(c[k])}, технічний стоп {fm(st)}, 1:3 = {fm(c[k] + 3 * (c[k] - st))}")
             elif e["i"] >= N - 3: print(f"ПОДІЯ {tm(d.index[e['i']])}: {e['vid']} {fm(e['y'])} {'ЛОНГ' if e['s'] == 1 else 'ШОРТ'}, {e['typ']}, дотиків {e['n']}, стоп {fm(e['stop'])}")

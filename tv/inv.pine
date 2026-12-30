@@ -1,0 +1,256 @@
+//@version=6
+// INV: рівні та пробої за конспектом користувача (docs/konspekt-inv.md, tools/inv.py). Рахує сам на будь-якому графіку, лише закриті свічки. Не торгова порада.
+indicator("INV: рівні та пробої", shorttitle = "INV", overlay = true, max_lines_count = 100, max_labels_count = 300)
+int maxN = input.int(3, "Рівнів вище і нижче", minval = 1, maxval = 8)
+bool allB = input.bool(false, "Показати всі пробої (також 1-2 касання і проти тренду)")
+bool showT = input.bool(true, "Табличка INV")
+color cUp = input.color(#12a08f, "Лонг")
+color cDn = input.color(#e0457b, "Шорт")
+color cLev = input.color(#12a08f, "Рівень 3+ касань")
+color cWeak = input.color(#787b86, "Слабший рівень")
+
+type Lev
+    float y
+    int n
+    int b
+    int t
+    int last
+    int typ
+    int side
+    bool far
+    int z
+    int cr
+    bool ret
+
+float a = ta.atr(14)
+float hh12 = ta.highest(high, 12)
+float ll12 = ta.lowest(low, 12)
+float lo6 = ta.lowest(low, 6)
+float hi6 = ta.highest(high, 6)
+zap() =>
+    float m = ta.sma(high - low, 30)
+    float s = 0.0
+    int k = 0
+    for i = 0 to 29
+        float r = high[i] - low[i]
+        if r <= 1.5 * m and r >= 0.5 * m
+            s += r
+            k += 1
+    k > 0 ? s / k : na
+bool dUp = close > ta.ema(close, 50)
+[trU, zd] = request.security(syminfo.tickerid, "D", [dUp[1], zap()[1]], lookahead = barmerge.lookahead_on)
+float dr = request.security(syminfo.tickerid, "D", high - low)
+int tr = trU ? 1 : -1
+int faz = hh12 - ll12 <= 3.5 * a ? 1 : math.abs(close - close[10]) >= 3 * a ? 2 : 0
+
+var array<Lev> C = array.new<Lev>()
+var array<float> H = array.new<float>()
+var array<float> L = array.new<float>()
+var int d = 0
+var float hi = na
+var int hii = 0
+var float lo = na
+var int loi = 0
+// останній робочий сигнал
+var int sS = 0
+var float sY = na
+var float sE = na
+var float sSt = na
+var float sTp = na
+var int sN = 0
+var int sT = na
+var int sB = na
+var bool sOk = false
+int sig = 0
+int sigN = 0
+float sigY = na
+bool zak = false
+
+if barstate.isconfirmed
+    H.push(high)
+    L.push(low)
+    int i = bar_index
+    if i == 0
+        hi := high
+        lo := low
+    else
+        if high > hi
+            hi := high
+            hii := i
+        if low < lo
+            lo := low
+            loi := i
+        int pb = na
+        float py = na
+        if not na(a)
+            if d >= 0 and hii < i and hi - low >= 3 * a
+                pb := hii
+                py := hi
+                d := -1
+                lo := L.get(hii + 1)
+                loi := hii + 1
+                for j = hii + 1 to i
+                    if L.get(j) < lo
+                        lo := L.get(j)
+                        loi := j
+                hi := high
+                hii := i
+            else if d <= 0 and loi < i and high - lo >= 3 * a
+                pb := loi
+                py := lo
+                d := 1
+                hi := H.get(loi + 1)
+                hii := loi + 1
+                for j = loi + 1 to i
+                    if H.get(j) > hi
+                        hi := H.get(j)
+                        hii := j
+                lo := low
+                loi := i
+        if d == 1
+            lo := low
+            loi := i
+        if d == -1
+            hi := high
+            hii := i
+        if not na(pb)
+            bool hit = false
+            for g in C
+                if g.b != pb and math.abs(g.y - py) <= 0.35 * a
+                    g.n += 1
+                    g.last := i
+                    g.typ := g.typ == 0 ? 1 : g.typ
+                    if g.n >= 4
+                        g.y := (g.y * (g.n - 1) + py) / g.n
+                    hit := true
+                    break
+            if not hit
+                C.push(Lev.new(py, 1, pb, time[i - pb], i, 0, close > py ? 1 : -1, false, 0, 0, false))
+        // закріплення: друга свічка теж закрилась за рівнем
+        if sS != 0 and sB == i - 1 and (close - sY) * sS > 0
+            sOk := true
+            zak := true
+        if not na(a)
+            for g in C
+                float dist = (close - g.y) * g.side
+                bool skip = false
+                if g.typ == 0
+                    if i - g.b <= 12 and math.abs(close - g.y) >= 5 * a
+                        g.typ := 2
+                        g.last := i
+                    else if g.n == 1
+                        if dist < -0.25 * a
+                            g.cr := 9
+                        skip := true
+                if not skip
+                    float ext = ((g.side == 1 ? low : high) - g.y) * g.side
+                    if dist < -0.25 * a
+                        if g.cr == 0
+                            int s = -g.side
+                            if sig == 0 or (g.n > sigN)
+                                sig := s
+                                sigN := g.n
+                                sigY := g.y
+                        g.side := -g.side
+                        g.cr += 1
+                        g.far := false
+                        g.ret := true
+                        g.last := i
+                    else if ext < -0.2 * a and dist > 0
+                        if g.far
+                            g.z += 1
+                            g.n += 1
+                            g.last := i
+                            g.far := false
+                    else if ext <= 0.2 * a and dist > 0
+                        if g.far
+                            g.n += 1
+                            g.last := i
+                            g.far := false
+                            g.ret := false
+                    else if ext > 1.5 * a
+                        g.far := true
+            for j = C.size() - 1 to 0
+                if C.size() == 0
+                    break
+                Lev g = C.get(j)
+                if g.cr >= 2 or i - g.last >= 500 or (g.z > 1 and g.n < 4)
+                    C.remove(j)
+
+bool work = sig != 0 and sigN >= 3 and sig == tr
+if work
+    sS := sig
+    sY := sigY
+    sE := close
+    sSt := sig == 1 ? lo6 - 0.1 * a : hi6 + 0.1 * a
+    sTp := close + 3 * (close - sSt)
+    sN := sigN
+    sT := time
+    sB := bar_index
+    sOk := false
+if sig != 0 and (work or allB)
+    color c = work ? (sig == 1 ? cUp : cDn) : cWeak
+    label.new(bar_index, close, "", style = label.style_circle, color = c, size = size.tiny, tooltip = "INV: пробій " + str.tostring(sigY, format.mintick) + ", касань " + str.tostring(sigN))
+    if work
+        label.new(bar_index, sig == 1 ? low : high, "INV ТВХ " + (sig == 1 ? "ЛОНГ" : "ШОРТ") + "\n" + str.tostring(sigN) + " кас.", style = sig == 1 ? label.style_label_up : label.style_label_down, color = color.new(c, 100), textcolor = c, size = size.small)
+if zak
+    label.new(bar_index, sS == 1 ? high : low, "INV ✓", style = sS == 1 ? label.style_label_down : label.style_label_up, color = color.new(color.gray, 100), textcolor = sS == 1 ? cUp : cDn, size = size.small, tooltip = "Закріпились: друга свічка закрилась за рівнем")
+alertcondition(work, "INV: пробій", "INV {{ticker}} {{interval}}: пробій рівня, 3+ касання, за трендом дня. Ціна {{close}}")
+alertcondition(zak, "INV: закріплення", "INV {{ticker}} {{interval}}: ціна закріпилась за рівнем. Ціна {{close}}")
+
+// найближчі рівні
+float up1 = na
+float dn1 = na
+if barstate.islast
+    var array<line> LN = array.new<line>()
+    var array<label> LB = array.new<label>()
+    for x in LN
+        x.delete()
+    for x in LB
+        x.delete()
+    LN.clear()
+    LB.clear()
+    int step = timeframe.in_seconds() * 1000
+    int r = time + step * 12
+    for s = -1 to 1 by 2
+        float from = close
+        for k = 1 to maxN
+            Lev best = na
+            for g in C
+                if g.typ != 0 and (g.y - from) * s > 0
+                    if na(best)
+                        best := g
+                    else if (g.y - best.y) * s < 0
+                        best := g
+            if na(best)
+                break
+            if k == 1
+                if s == 1
+                    up1 := best.y
+                else
+                    dn1 := best.y
+            color c = best.n >= 3 ? cLev : cWeak
+            LN.push(line.new(best.t, best.y, r, best.y, xloc = xloc.bar_time, color = c, width = best.n >= 3 ? 2 : 1, style = best.typ == 2 and best.n == 1 ? line.style_dashed : line.style_solid))
+            LB.push(label.new(r, best.y, "INV " + str.tostring(best.y, format.mintick) + " · " + (best.n == 1 ? "край руху" : str.tostring(best.n) + " кас.") + (best.z > 0 ? ", закол" : "") + (best.cr > 0 ? ", дзеркальний" : ""), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(c, 100), textcolor = c, size = size.small))
+            from := best.y
+    bool live = sS != 0 and bar_index - sB <= 60
+    if live
+        for j = 0 to 2
+            float p = j == 0 ? sE : j == 1 ? sSt : sTp
+            color c = j == 0 ? chart.fg_color : j == 1 ? #f23645 : cUp
+            LN.push(line.new(sT, p, r, p, xloc = xloc.bar_time, color = c, width = 1, style = line.style_dotted))
+            LB.push(label.new(r, p, (j == 0 ? "INV вхід " : j == 1 ? "INV стоп " : "INV ціль 1:3 ") + str.tostring(p, format.mintick), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(c, 100), textcolor = c, size = size.small))
+    if showT
+        var table T = table.new(position.bottom_right, 1, 1, bgcolor = color.new(chart.bg_color, 15), border_width = 1, border_color = cLev)
+        string tx = "INV · " + syminfo.ticker + " " + timeframe.period + (timeframe.period == "240" ? "" : " (робочий ТФ 4h)")
+        tx += "\nТренд дня: " + (tr == 1 ? "вгору, пробої в лонг" : "вниз, пробої в шорт")
+        tx += "\nФаза: " + (faz == 1 ? "накопичення" : faz == 2 ? "реалізація" : "перехідна")
+        tx += "\nЗапас дня: пройдено " + (na(zd) ? "?" : str.tostring(100 * dr / zd, "#") + "%")
+        tx += "\n" + (live ? (sS == 1 ? "ЛОНГ" : "ШОРТ") + " від " + str.tostring(sY, format.mintick) + (sOk ? ", закріпились" : ", закріплення ще немає") : "Сигналу немає")
+        table.cell(T, 0, 0, tx, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_left)
+plot(up1, "рівень вище", display = display.data_window)
+plot(dn1, "рівень нижче", display = display.data_window)
+plot(work ? sig * sigN : 0, "сигнал", display = display.data_window)
+plot(sig != 0 ? sig * sigN : 0, "пробій", display = display.data_window)
+plot(sigY, "ціна рівня", display = display.data_window)
+plot(tr, "тренд дня", display = display.data_window)
