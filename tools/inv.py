@@ -20,12 +20,29 @@ def faza(h, l, c, a, i, n=12):
     return 2 if abs(c[i] - c[i - 10]) >= 3 * a[i] else 0
 
 
-def inv(h, l, c, k=K):
-    """(події, рівні зараз, atr). Подія: dict(i, vid, s, y, stop, n, typ, faz, vprytul, zakol)."""
+def oznaky(h, l, c, a, i, y, s, lp=None, m=40):
+    """Передумови пробою рівня y у бік s за барами до i включно (сторінки 6617-6620)."""
+    j = max(0, i - m + 1); H, L, C = (h[j:i + 1], l[j:i + 1], c[j:i + 1]) if s == 1 else (-l[j:i + 1], -h[j:i + 1], -c[j:i + 1]); Y, A = y * s, a[i]
+    t = np.flatnonzero(H >= Y - .25 * A); dep = Y - L; g = [dep[p + 1:q].max() for p, q in zip(t[:-1], t[1:]) if q - p > 1 and dep[p + 1:q].max() > .5 * A]
+    last = dep[t[-1]:].max() if len(t) else np.inf; g = [x for x in g if x != last]; n5 = (H[-5:] - L[-5:]).mean() / A
+    return dict(kontakt=float((dep[-6:] <= 1.3 * A).mean()), bary=n5, pidzh=bool(dep[-5:].max() <= 1.6 * A and dep[-5:].max() < dep[-15:-5].max() * .8),
+                retest=bool(len(t) and len(H) - 1 - t[-1] <= 10), slabka=bool(len(t) and len(H) - 1 - t[-1] >= 2 and last <= 1.5 * A),
+                pidhvat=bool(g and last <= .55 * g[-1]), bezlp=bool(lp is not None and 0 < i - lp <= 10 and dep[-(i - lp):].max() <= 1.5 * A), stop=s * (L[-5:].min() - .1 * A))
+
+
+def inv(h, l, c, k=K, sproby=False):
+    """(події, рівні зараз, atr, розмітка). Подія: dict(i, vid, s, y, stop, n, typ, faz, vprytul, zakol). sproby: ще й перший вихід за рівень усередині свічки."""
     a = atr(h, l, c); P, _ = zigzag(h, l, a, k); N = len(c); C, ev, q = [], [], 0          # C: кандидати і рівні
     h, l, c, A = h.tolist(), l.tolist(), c.tolist(), a.tolist(); H, L, X = map(np.array, (h, l, c))
     for i in range(1, N):
         at = A[i]
+        if sproby:
+            for g in C:
+                if not g["typ"] or (c[i - 1] - g["y"]) * g["side"] <= 0: continue
+                y, s, u = g["y"], -g["side"], A[i - 1]; e = h if s == 1 else l
+                if (e[i] - y) * s >= .05 * u > (e[i - 1] - y) * s:
+                    nx = [(x["y"] - y) * s for x in C if x["typ"] and (x["y"] - y) * s > .7 * u]
+                    ev.append(dict(i=i, vid="спроба", s=s, y=y, stop=y - s * u, n=g["n"], typ=g["typ"], faz=faza(H, L, X, a, i - 1), vprytul=abs(c[i - 1] - y) < NEAR * u, zakol=g["z"], nx=min(nx, default=np.inf), lp=g.get("lp")))
         while q < len(P) and P[q][3] <= i:
             b, y, t, _ = P[q]; q += 1; hit = False
             for g in C:
@@ -44,11 +61,12 @@ def inv(h, l, c, k=K):
             ext = ((l[i] if s == 1 else h[i]) - y) * s
             if dist < -BRK * at:                                                          # закрились за рівнем: пробій
                 if not g["cr"]:
-                    ev.append(dict(i=i, vid="пробій", s=-s, y=y, stop=y + s * at, n=g["n"], typ=g["typ"], faz=faza(H, L, X, a, i - 1), vprytul=abs(c[i - 1] - y) < NEAR * A[i - 1], zakol=g["z"]))
+                    nx = [(x["y"] - y) * -s for x in C if x["typ"] and (x["y"] - y) * -s > .7 * at]
+                    ev.append(dict(nx=min(nx, default=np.inf), lp=g.get("lp"), i=i, vid="пробій", s=-s, y=y, stop=y + s * at, n=g["n"], typ=g["typ"], faz=faza(H, L, X, a, i - 1), vprytul=abs(c[i - 1] - y) < NEAR * A[i - 1], zakol=g["z"]))
                 g["side"] = -s; g["cr"] += 1; g["out"] = i; g["far"] = False; g["ret"] = True; g["last"] = i
             elif ext < -NEAR * at and dist > 0:                                            # закол: тінь за рівнем, закриття назад
                 if g["far"]:
-                    g["z"] += 1; g["n"] += 1; g["last"] = i
+                    g["z"] += 1; g["n"] += 1; g["last"] = g["lp"] = i
                     ev.append(dict(i=i, vid="ЛП", s=s, y=y, stop=(l[i] - .3 * at) if s == 1 else (h[i] + .3 * at), n=g["n"], typ=g["typ"], faz=faza(H, L, X, a, i - 1), vprytul=False, zakol=g["z"])); g["far"] = False
             elif ext <= NEAR * at and dist > 0:
                 if g["far"]:
@@ -59,9 +77,9 @@ def inv(h, l, c, k=K):
     return ev, [g for g in C if g["typ"]], a, [g for g in C if not g["typ"] and not g["cr"]]
 
 
-def zapas(h, l, n=20):
-    """Запас ходу: середній розмір останніх 10-30 свічок без аномальних (понад 2 і менше 0.5 медіани)."""
-    r = h[-n - 1:-1] - l[-n - 1:-1]; m = np.median(r); r = r[(r <= 2 * m) & (r >= .5 * m)]
+def zapas(h, l, n=30):
+    """Запас ходу за конспектом: середній розмір останніх 30 свічок без тих, що понад 1.5 і менше 0.5 середнього."""
+    r = h[-n:] - l[-n:]; m = r.mean(); r = r[(r <= 1.5 * m) & (r >= .5 * m)]
     return r.mean()
 
 
@@ -71,6 +89,10 @@ if __name__ == "__main__":
     from skaner import tm
     sym, tfs = sys.argv[1].upper(), sys.argv[2:] or ["1w", "1d", "4h", "1h"]
     with ThreadPoolExecutor(4) as ex: D = list(ex.map(lambda t: candles(sym, t, {"1w": 200, "1d": 400}.get(t, 900)), tfs))
+    dn_ = D[tfs.index("1d")] if "1d" in tfs else candles(sym, "1d", 400); zd = zapas(dn_["high"].to_numpy(), dn_["low"].to_numpy()); tr = 1 if dn_["close"].iloc[-1] > dn_["close"].ewm(span=50).mean().iloc[-1] else -1
+    sm = min((d for t, d in zip(tfs, D) if t in ("1h", "15m", "5m")), key=lambda d: d.index[1] - d.index[0], default=None)
+    print(f"ТРЕНД ДНЯ (EMA50): {'ВГОРУ, пробої лише в лонг' if tr == 1 else 'ВНИЗ, пробої лише в шорт'}")
+    if sm is not None and len(x := sm[sm.index > dn_.index[-1] + (dn_.index[-1] - dn_.index[-2]) * .999]): w = x["high"].max() - x["low"].min(); print(f"ЗАПАС ДНЯ: норма {fm(zd)}, сьогодні пройдено {fm(w)} ({w / zd:.0%})")
     for tf, d in zip(tfs, D):
         h, l, c = (d[x].to_numpy() for x in ("high", "low", "close")); E, G, a, Q = inv(h, l, c); N, px, A = len(c), c[-1], a[-1]; z = zapas(h, l)
         print(f"\n=== {sym} {tf} | ціна {fm(px)} о {tm(d.index[-1] + (d.index[-1] - d.index[-2]))} | фаза: {['перехідна', 'НАКОПИЧЕННЯ (чекати пробій)', 'РЕАЛІЗАЦІЯ (чекати відбій)'][faza(h, l, c, a, N - 1)]} | запас ходу свічки {fm(z)} ({z / px:.2%})")
@@ -78,5 +100,13 @@ if __name__ == "__main__":
             print(f"{name}: " + ("; ".join(f"{fm(g['y'])} ({g['typ']}, дотиків {g['n']}, заколів {g['z']}{', дзеркальний' if g['cr'] else ''}, основа {tm(d.index[g['b']])}, {abs(g['y'] - px) / A:.1f} ATR)" for g in X) or "рівнів немає"))
         up, dn = sorted(g["y"] for g in Q if g["y"] > px)[:3], sorted((g["y"] for g in Q if g["y"] <= px), reverse=True)[:3]
         print("РОЗМІТКА без підтвердження (одна точка): вище " + (", ".join(map(fm, up)) or "-") + "; нижче " + (", ".join(map(fm, dn)) or "-"))
+        near = [g for g in G if abs(g["y"] - px) <= 2.5 * A]
+        for g in near:
+            s = 1 if g["y"] > px else -1; z = oznaky(h, l, c, a, N - 1, g["y"], s, g.get("lp")); nx = min(((x["y"] - g["y"]) * s for x in G if (x["y"] - g["y"]) * s > .7 * A), default=None); st = z["stop"]; r = abs(g["y"] - st)
+            pr = [n for k, n in (("pidzh", "піджаття"), ("retest", "ретест"), ("slabka", "слабка реакція"), ("pidhvat", "підхват 50%"), ("bezlp", "немає реакції на ЛП")) if z[k]]
+            print(f"ПОРУЧ {fm(g['y'])}, пробій {'вгору ЛОНГ' if s == 1 else 'вниз ШОРТ'} ({'за трендом дня' if s == tr else 'ПРОТИ тренду дня'}): дотиків {g['n']}, передумови: {', '.join(pr) or 'немає'}; технічний стоп {fm(st)}, 1:3 = {fm(g['y'] + 3 * r * s)}, вільно до наступного рівня {'без перешкод' if nx is None else f'{nx / r:.1f}R'}")
         for e in E:
-            if e["i"] >= N - 3: print(f"ПОДІЯ {tm(d.index[e['i']])}: {e['vid']} {fm(e['y'])} {'ЛОНГ' if e['s'] == 1 else 'ШОРТ'}, {e['typ']}, дотиків {e['n']}, стоп {fm(e['stop'])}")
+            if e["i"] >= N - 3 and e["vid"] == "пробій":
+                k = e["i"]; s = e["s"]; st = (l[k - 5:k + 1].min() - .1 * a[k]) if s == 1 else (h[k - 5:k + 1].max() + .1 * a[k]); ok = tf in ("4h", "1d") and e["n"] >= 3 and s == tr
+                print(f"{'СИГНАЛ' if ok else 'ПОДІЯ'} {tm(d.index[k])}: пробій {fm(e['y'])} {'ЛОНГ' if s == 1 else 'ШОРТ'}, дотиків {e['n']}, {'за трендом дня' if s == tr else 'ПРОТИ тренду дня'}, закриття {fm(c[k])}, технічний стоп {fm(st)}, 1:3 = {fm(c[k] + 3 * (c[k] - st))}")
+            elif e["i"] >= N - 3: print(f"ПОДІЯ {tm(d.index[e['i']])}: {e['vid']} {fm(e['y'])} {'ЛОНГ' if e['s'] == 1 else 'ШОРТ'}, {e['typ']}, дотиків {e['n']}, стоп {fm(e['stop'])}")

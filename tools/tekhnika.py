@@ -12,7 +12,7 @@ from hvyli import zigzag
 K, TOL, BRK, LOOK = 3, .2, .25, 400
 
 
-def syhnaly(h, l, c, k=K, vid=0, stan=False):
+def syhnaly(h, l, c, k=K, vid=0, stan=False, sproby=False):
     """[(бар, 'наклонка'|'пробиття'|'рівень', сторона, ціна лінії, стоп, дотиків)]. stan=True: ще й поточні лінії та рівні."""
     a = atr(h, l, c); P, _ = zigzag(h, l, a, k); N, out, now = len(c), [], []
     for s in (1, -1):
@@ -26,6 +26,7 @@ def syhnaly(h, l, c, k=K, vid=0, stan=False):
             n, far, end = 2, True, min(N, t + LOOK)
             for i in range(t + 1, end):
                 y = line(i)
+                if sproby and L[i] <= y - .05 * a[i - 1] and C[i - 1] > line(i - 1) and L[i - 1] > line(i - 1) - .05 * a[i - 1]: out.append((i, "спроба", -s, y * s, 0., n))
                 if C[i] < y - BRK * a[i]: out.append((i, "пробиття", -s, y * s, s * (max(H[max(i2, i - 5):i + 1].max(), y) + .5 * a[i]), n)); break
                 if L[i] <= y + TOL * a[i] and C[i] > y:
                     if far: n += 1; out.append((i, "наклонка", s, y * s, s * (min(L[i], y) - .5 * a[i]), n)); far = False
