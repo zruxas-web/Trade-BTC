@@ -7,7 +7,7 @@ python3 tools/skaner.py --skilky   # скільки подій було б за 
 
 Що шукає (докази: docs/tekhnika.md, docs/konspekt-hvyli.md):
   СИГНАЛ  хвиля 2 завершена: 5 хвиль + ABC, відкат 50-76.4%, усередині abc, закриття за b
-  СИГНАЛ  пробиття наклонки на 4h або 1d
+  СИГНАЛ  пробиття наклонки на 4h (від 3 касань) або 1d
   УВАГА   підозра: хвиля 2 у зоні, підтвердження ще немає (15m і старші)
 Дотик до наклонки чи рівня сам по собі на історії збитковий: іде лише в картину і як ЗБІГ до сигналу. 5m лише разом зі старшим ТФ.
 """
@@ -57,10 +57,10 @@ def odyn(sym, tf):
         P.append(dict(g=g, sym=sym, tf=tf, s=s, vid="хвиля", key=f"{sym} {tf} {s} {d.index[z['i0']]:%m%d%H%M} {g}", t=t))
     for i, v, s, y, stop, n in sorted(T, key=lambda x: (-x[0], -x[5])):
         if i < N - FRESH[tf]: continue
-        r = (px - stop) * s; brk = v == "пробиття"
+        r = (px - stop) * s; brk = v == "пробиття"; syg = brk and (tf == "1d" or tf == "4h" and n >= 3)      # 2 касання на 4h на історії збиткові
         if r <= 0 or any(p["vid"] == v and p["s"] == s for p in P): continue        # уже за стопом або та сама подія на сусідній лінії
-        P.append(dict(g="СИГНАЛ" if brk and tf in ("4h", "1d") else "ФОН", sym=sym, tf=tf, s=s, vid=v, key=f"{sym} {tf} {s} {v} {d.index[i]:%m%d%H%M}",
-                      t=f"{'СИГНАЛ' if brk and tf in ('4h', '1d') else 'ФОН'} {sym} {tf} {UA[s]} | {'пробиття наклонки' if brk else 'дотик: ' + v} {fm(y)} (дотиків {n}), свічка {tm(d.index[i])} | ціна {fm(px)} | стоп {fm(stop)} ({r / px:.2%}), 2R {fm(px + 2 * r * s)}"))
+        P.append(dict(g="СИГНАЛ" if syg else "ФОН", sym=sym, tf=tf, s=s, vid=v, key=f"{sym} {tf} {s} {v} {d.index[i]:%m%d%H%M}",
+                      t=f"{'СИГНАЛ' if syg else 'ФОН'} {sym} {tf} {UA[s]} | {'пробиття наклонки' if brk else 'дотик: ' + v} {fm(y)} (дотиків {n}), свічка {tm(d.index[i])} | ціна {fm(px)} | стоп {fm(stop)} ({r / px:.2%}), 2R {fm(px + 2 * r * s)}"))
     return dict(sym=sym, tf=tf, row=row, P=P, px=px, side=int(st["state"][-1]), t=tm(d.index[-1] + (d.index[-1] - d.index[-2])))
 
 

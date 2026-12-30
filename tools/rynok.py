@@ -11,7 +11,7 @@ import numpy as np, pandas as pd
 from core import DATA, atr, ema, rsi, adx, structure
 from hvyli import zigzag, rozmitky, fractals, imbalansy
 
-BAR = {"5m": "5m", "15m": "15m", "1h": "1H", "4h": "4H", "1d": "1Dutc"}
+BAR = {"5m": "5m", "15m": "15m", "1h": "1H", "4h": "4H", "1d": "1Dutc", "1w": "1Wutc"}
 FOND = {"XAU", "XAG", "US100", "QQQ"}
 
 
