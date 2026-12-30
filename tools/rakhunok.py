@@ -40,7 +40,7 @@ class Rakh:
             if v[3] <= v[1]: return None
             o += [near(L[2] / L[0], 1.5, 2.8, 1)] * 2 + [near(T[1] / (T[0] + T[2]), .1, 1, 1.5)]
         if len(v) > 4:
-            if v[4] <= v[1] or L[3] / L[2] > .786: return None
+            if v[4] <= v[1] or L[3] / L[2] > .786 or L[2] < L[0]: return None   # конспект: 3 не коротша за 1
             o += [near(L[3] / L[2], .3, .5, .3), near(max(T[1], T[3]) / min(T[1], T[3]), 1, 3, 6)]
         if len(v) > 5:
             if v[5] <= v[3] or L[2] < min(L[0], L[4]): return None

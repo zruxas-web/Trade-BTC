@@ -10,7 +10,9 @@ python3 tools/grafik.py rozmitka.json out.png
  "neyasno":{"1":"чому не ділиться"},                         чесне зізнання замість підгонки
  "alt":[...],                                                запасний рахунок (пунктир)
  "impulse":[[ціни точок 0..5]],                              додаткові імпульси для перевірки; підписані 1-5, (1)-(5), i-v
-                                                            в main і alt перевіряються самі ("diagonal": true дозволяє перекриття 4 і 1)
+                                                            в main і alt перевіряються самі
+ "diagonal":["1"] або ["5"],                                 клин: 1/A з budova "5-3-5-3-5", 5/C з "3-3-3-3-3"; 4 заходить за вершину 1
+                                                            усічена п'ята: "pidpys":{"5":"усічена"}
  "zones":[{"lo":1,"hi":2,"x":"імбаланс","t":"час початку"}],
  "levels":[{"p":1,"x":"ліквідність"}], "invalid":47660}
 Помилка розмітки (точка не на екстремумі свічки, порушене правило) = картинки немає.
@@ -21,7 +23,7 @@ import numpy as np, pandas as pd
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from core import DATA, atr
-from hvyli import porushennya, perevirka
+from hvyli import porushennya, perevirka, porady
 from rynok import fm
 BG, INK, MUT, GRID, UP, DN, ZN, BAD = "#191919", "#efefef", "#9c9c9c", "#2c2c2c", "#338ced", "#e76624", "#00a888", "#dc3c3d"
 
@@ -38,6 +40,7 @@ def main():
             q["i"], q["s"] = i, 1 if abs(h[i] - q["p"]) <= abs(l[i] - q["p"]) else -1
     err += [f"імпульс {p}: {b}" for p in m.get("impulse", []) for b in porushennya(p, m.get("diagonal", False), True)] + perevirka(m)
     if err: raise SystemExit("РОЗМІТКА З ПОМИЛКАМИ:\n" + "\n".join(err))
+    for x in porady(m, d.index[-1]): print("КОНСПЕКТ:", x)
     first = min([q["i"] for g in ("main", "alt") for q in m.get(g, [])] or [len(d)])
     n0 = max(0, min(len(d) - m.get("bars", 200), first - 8)); v = d.iloc[n0:]; N = len(v); X = np.arange(N)
     fig, ax = plt.subplots(figsize=(12, 7), dpi=130, facecolor=BG); ax.set_facecolor(BG)

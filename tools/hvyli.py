@@ -34,6 +34,7 @@ def porushennya(p, diag=False, konspekt=False):
     elif konspekt and len(q) > 2 and (q[1] - q[2]) / (q[1] - q[0]) > .764: bad.append("хвиля 2 глибша за 76.4% (конспект користувача)")
     if len(q) > 3 and q[3] <= q[1]: bad.append("хвиля 3 не вийшла за кінець хвилі 1")
     if len(q) > 4 and q[4] <= q[1] and not diag: bad.append("хвиля 4 зайшла в зону хвилі 1 (можливо лише в діагоналі)")
+    if konspekt and len(q) > 3 and q[3] - q[2] < q[1] - q[0]: bad.append("хвиля 3 коротша за хвилю 1 (конспект: мінімум така сама)")
     if len(q) > 5:
         w1, w3, w5 = q[1] - q[0], q[3] - q[2], q[5] - q[4]
         if w3 < min(w1, w5): bad.append("хвиля 3 найкоротша")
@@ -65,8 +66,18 @@ def perevirka(m):
     fd = lambda G, a, b: next((z for z in G if z[0]["p"] == a and z[-1]["p"] == b), None)
     for j, q in enumerate(P):
         if y(q) not in ok and "йде" not in y(q) and not (j == 0 and y(q) == ""): err.append(f"підпис «{q['x']}» не дозволено: початок без підпису, далі 1-5, A-C або «5 йде»")
+    D = m.get("diagonal", []); D = set("15AC") if D is True else set(D or [])
+    rol = {(a["p"], b["p"]): y(b).replace(" йде", "") for a, b in zip(P, P[1:])}
+    if D - set("15AC"): err.append("діагональ буває лише в 1/A (початкова) і в 5/C (кінцева)")
     for g in [P] + S + [m.get("alt", [])]:
-        for p in impulsy(g): err += [f"імпульс {p}: {b}" for b in porushennya(p, m.get("diagonal", False), True)]
+        w = rol.get((g[0]["p"], g[-1]["p"])) if g and g is not P else None
+        for p in impulsy(g): err += [f"імпульс {p}: {b}" for b in porushennya(p, w in D, True)
+                                     if not (g is P and "усічена" in b and "усіч" in m.get("pidpys", {}).get("5", ""))]
+        if w in D and len(g) == 6:              # клин: 4 заходить за вершину 1, склад залежить від місця
+            s, v = (1 if g[1]["p"] > g[0]["p"] else -1), [k["p"] for k in g]
+            if s * (v[4] - v[1]) >= 0: err.append(f"хвиля {w}: діагональ, але 4 не зайшла за вершину 1: це звичайний імпульс")
+            t = "5-3-5-3-5" if w in "1A" else "3-3-3-3-3"
+            if m.get("budova", {}).get(w) != t: err.append(f"хвиля {w}: діагональ тут має склад {t}, запиши в budova")
     c = max([j for j, q in enumerate(P) if y(q) == "C"], default=0)
     for a, b in zip(P[c:], P[c + 1:]):
         w = y(b)
@@ -80,8 +91,10 @@ def perevirka(m):
         r, za = abs(v[2] - v[1]) / abs(v[1] - v[0]), (v[3] - v[1]) * (v[1] - v[0]) > 0
         if len(bud) != len(v) - 1: err.append(f"хвиля {w}: budova має назвати {len(v) - 1} частин, напр. 5-3-5 або 3-3-5"); continue
         if L == "a b c d e":
-            if w == "2": e.append("трикутник хвилею 2 не буває")
             if set(bud) != {"3"}: e.append("трикутник це 3-3-3-3-3")
+            s = 1 if v[1] > v[0] else -1
+            if s * (v[3] - v[1]) > 0 or s * (v[4] - v[2]) < 0: e.append("трикутник має звужуватись: c не далі за a, d не далі за b")
+            if s * (v[5] - v[3]) > 0: e.append("трикутник: e зайшла за вершину c")
         elif L.startswith("w"):
             if r > 1.382: e.append("x більша за 138% від w")
         elif bud[:3] == ["5", "3", "5"]:
@@ -97,6 +110,30 @@ def perevirka(m):
             if bud[n] == "5": e += [f"частина {n + 1}: {k}" for k in porushennya([k["p"] for k in q])]
         if e and w not in N: err += [f"хвиля {w}: {k}" for k in e]
     return err
+
+
+def porady(m, now=None):
+    """М'які правила конспекту: не відхиляють розмітку, але їх треба сказати головному. now: час (UTC) для ціни наклонки."""
+    import pandas as pd
+    P = m.get("main", []); y = lambda q: q["x"].replace("?", "").strip(); T = lambda q: pd.Timestamp(q["t"])
+    c = max([j for j, q in enumerate(P) if y(q) == "C"], default=0); W = P[c:]; n = 1
+    while n < len(W) and y(W[n]) == str(n): n += 1
+    v = [q["p"] for q in W[:n]]; o, B = [], m.get("budova", {})
+    if n < 4: return o
+    s = 1 if v[1] > v[0] else -1; w1, w3, k = abs(v[1] - v[0]), abs(v[3] - v[2]), abs(v[3] - v[0]) / abs(v[1] - v[0])
+    o.append(f"хвиля 3 = {w3 / w1:.2f} хвилі 1, закінчилась на {k:.0%} за Фібо (норма 161.8-261.8%, часто 227.2%)")
+    if n < 5: return o
+    prosta = lambda w: B.get(w) == "5-3-5"
+    if B.get("2") and B.get("4") and prosta("2") == prosta("4"): o.append(f"ЧЕРГУВАННЯ порушено: 2 = {B['2']}, 4 = {B['4']}. За конспектом складна 2 вимагає різкої 4 (і навпаки): рахунок слабший")
+    d4 = abs(v[4] - v[3]) / w3; lo, hi = (.5, .618) if prosta("4") else (.382, .5)
+    if not lo - .05 <= d4 <= hi + .05: o.append(f"глибина 4 = {d4:.0%}, для її виду звичайно {lo:.0%}-{hi:.0%}")
+    ch = (T(W[4]) - T(W[3])) / (T(W[4]) - T(W[0]))
+    o.append(f"хвиля 4 зайняла {ch:.0%} часу від початку хвилі 1" + ("" if .3 <= ch <= .7 else ": поза нормою 30-70%"))
+    a, b = v[4] + s * w1, v[4] + s * .618 * abs(v[3] - v[0])
+    o.append(f"ціль 5: як хвиля 1 = {a:g}; 61.8% шляху 0>3 = {b:g}. " + ("3 довга (від 2.5): головна перша" if w3 / w1 >= 2.5 else "3 коротка: 5 зазвичай довга, головна друга"))
+    if now is not None:
+        t = (pd.Timestamp(now) - T(W[2])) / (T(W[4]) - T(W[2])); o.append(f"наклонка 2-4 зараз {v[2] + (v[4] - v[2]) * t:.6g}: її пробиття після п'ятої = сигнал на розворот")
+    return o
 
 
 def rozmitky(piv, last, price):
