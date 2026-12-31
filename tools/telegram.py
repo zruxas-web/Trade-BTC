@@ -5,14 +5,22 @@ python3 tools/telegram.py "текст"      # або текст через stdin
 python3 tools/telegram.py --find       # показати канали/чати, які бачить бот
 python3 tools/telegram.py --wait 100   # чекати до 100 хв на новий допис у каналі й показати його id
 Змінні середовища: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (число або @назва публічного каналу).
+Біля слів ЛОНГ і ШОРТ (великими) сам ставить 🟢▲ і 🔴▼.
 Без TELEGRAM_CHAT_ID береться data/telegram_chat. Токен ніколи не друкується.
 """
-import json, os, sys, time, urllib.error, urllib.parse, urllib.request
+import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from core import ASSET, DATA
 
 API = "https://api.telegram.org"
 CHAT = DATA / "telegram_chat"
 VAR = "TELEGRAM_CHAT_ID" if ASSET == "btc" else f"TELEGRAM_CHAT_ID_{ASSET.upper()}"   # щоб золото не пішло в канал BTC
+
+
+def znak(t):
+    """🟢▲ ЛОНГ, 🔴▼ ШОРТ. Повторно не додає."""
+    for w, z in (("ЛОНГ", "🟢▲"), ("ШОРТ", "🔴▼")):
+        t = re.sub(rf"(?<!{z} )\b{w}\b", f"{z} {w}", t)
+    return t
 
 
 def call(method, **kw):
@@ -67,6 +75,7 @@ def main():
             print("Порожньо: додай бота адміністратором каналу і напиши там будь-що")
         return
     text = " ".join(sys.argv[1:]) or sys.stdin.read()
+    text = znak(text)
     chat = os.environ.get(VAR, "").strip() or (CHAT.read_text().strip() if CHAT.exists() else "")
     if not text.strip():
         raise SystemExit("Порожній текст")
