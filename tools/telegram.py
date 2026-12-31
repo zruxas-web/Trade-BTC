@@ -6,13 +6,21 @@ python3 tools/telegram.py --photo файл.png "підпис"
 python3 tools/telegram.py --find       # показати канали/чати, які бачить бот
 python3 tools/telegram.py --wait 100   # чекати до 100 хв на новий допис у каналі й показати його id
 Змінні середовища: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (число або @назва публічного каналу).
+Біля слів ЛОНГ і ШОРТ (великими) сам ставить 🟢▲ і 🔴▼.
 Без TELEGRAM_CHAT_ID береться data/telegram_chat. Токен ніколи не друкується.
 """
-import json, os, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 from pathlib import Path
 
 API = "https://api.telegram.org"
 CHAT = Path(__file__).resolve().parent.parent / "data" / "telegram_chat"
+
+
+def znak(t):
+    """🟢▲ ЛОНГ, 🔴▼ ШОРТ. Повторно не додає."""
+    for w, z in (("ЛОНГ", "🟢▲"), ("ШОРТ", "🔴▼")):
+        t = re.sub(rf"(?<!{z} )\b{w}\b", f"{z} {w}", t)
+    return t
 
 
 def call(method, _photo=None, **kw):
@@ -74,6 +82,7 @@ def main():
         return
     photo = sys.argv[2] if sys.argv[1:2] == ["--photo"] else None
     text = " ".join(sys.argv[3 if photo else 1:]) or sys.stdin.read()
+    text = znak(text)
     chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip() or (CHAT.read_text().strip() if CHAT.exists() else "")
     if not text.strip():
         raise SystemExit("Порожній текст")
