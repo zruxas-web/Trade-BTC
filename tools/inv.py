@@ -2,7 +2,8 @@
 """INV: рівні за конспектом користувача (docs/konspekt-inv.md). Усе причинне: лише закриті свічки.
 
 python3 tools/inv.py BTC [1w 1d 4h 1h]    # живі рівні, фаза, запас ходу, події останніх свічок (OKX)
-python3 tools/inv.py --skan               # щогодинна перевірка всіх ринків: готовий текст для Telegram або ТИХО (пам'ять data/skan_inv.json)
+python3 tools/inv.py --kor                # модель 2: монети Bybit, що не корелюють із BTC
+python3 tools/inv.py --skan               # щогодинна перевірка (модель 1: BTC ETH SOL; модель 2: некорельовані): готовий текст для Telegram або ТИХО (пам'ять data/skan_inv.json)
 Рівень: основа + підтвердження (2 точки в межах 0.35 ATR, один закол дозволено) АБО край сильного руху (1 точка).
 Видаляємо: пробитий в обидва боки, або другий закол, поки дотиків менше 4. Після пробою рівень стає дзеркальним.
 Події: пробій / відбій / ЛП (хибний пробій і повернення) / дзеркало (повернення до пробитого рівня з іншого боку).
@@ -84,30 +85,52 @@ def zapas(h, l, n=30):
     return r.mean()
 
 
-ZN = {"BTC": "🟠", "ZEC": "🔵", "SOL": "🔵", "XAU": "🟡", "US100": "🟢"}
+ZN = {"BTC": "🟠", "ETH": "🔷", "SOL": "🔵"}                                              # модель 1; решта монет: модель 2
+KMAX, VMIN, NOVA = .7, 3e6, 90                                                            # кореляція з BTC на 5m і 15m, оборот за добу в USDT, днів від лістингу
+STAB = {"USDC", "FDUSD", "TUSD", "DAI", "USDE", "PAXG", "XAUT", "BTC", "ETH", "SOL"}
 
 
-def syhnal(sym, d, D):
-    """Робочий сигнал: рівень 4h, 3+ дотики, закриття за рівнем, за трендом дня. [(стадія, ключ, текст)]; стадія ПРОБІЙ або ЗАКРІПЛЕННЯ (друге закриття за рівнем)."""
+def syhnal(sym, d, D, tf="4h", model=1, dod=""):
+    """Робочий сигнал: рівень, 3+ дотики, закриття за рівнем, за трендом дня. [(стадія, ключ, текст)]; ПРОБІЙ або ЗАКРІПЛЕННЯ (друге закриття за рівнем). Модель 2: лише ЗАКРІПЛЕННЯ."""
     from rynok import fm
     from skaner import tm
     h, l, c = (d[x].to_numpy() for x in ("high", "low", "close")); E, G, a, _ = inv(h, l, c); N = len(c); em = D["close"].ewm(span=50).mean(); out = {}
     for e in E:
         i, s, y = e["i"], e["s"], e["y"]
-        if e["vid"] != "пробій" or e["n"] < 3 or i < N - 2: continue
+        if e["vid"] != "пробій" or e["n"] < 3 or i < max(N - 2, 6): continue
         t0 = d.index[i] + (d.index[1] - d.index[0]); k = D.index.searchsorted(t0 - (D.index[1] - D.index[0]), side="right") - 1
-        if (D["close"].iloc[k] - em.iloc[k]) * s <= 0 or (i == N - 2 and (c[-1] - y) * s <= 0): continue
+        if k < 0 or (D["close"].iloc[k] - em.iloc[k]) * s <= 0 or (i == N - 2 and (c[-1] - y) * s <= 0) or (model == 2 and i == N - 1): continue
         st = (l[i - 5:i + 1].min() - .1 * a[i]) if s == 1 else (h[i - 5:i + 1].max() + .1 * a[i]); vid = "ПРОБІЙ" if i == N - 1 else "ЗАКРІПЛЕННЯ"; px = c[-1]; r = abs(px - st); nx = e["nx"] - (px - y) * s
-        t = [f"{ZN.get(sym, '⚪')} {sym} | INV | {vid} | {'ЛОНГ' if s == 1 else 'ШОРТ'}",
-             f"4h закрилась {'вище' if s == 1 else 'нижче'} рівня {fm(y)} (дотиків: {e['n']}), тренд дня {'вгору' if s == 1 else 'вниз'}." if vid == "ПРОБІЙ" else f"Друга свічка 4h теж закрилась {'вище' if s == 1 else 'нижче'} {fm(y)}: ціна закріпилась.",
+        t = [f"{ZN.get(sym, '🟣')} {sym} | INV-{model} | {vid} | {'ЛОНГ' if s == 1 else 'ШОРТ'}", dod,
+             f"{tf} закрилась {'вище' if s == 1 else 'нижче'} рівня {fm(y)} (дотиків: {e['n']}), тренд дня {'вгору' if s == 1 else 'вниз'}." if vid == "ПРОБІЙ" else f"Дві свічки {tf} закрились {'вище' if s == 1 else 'нижче'} рівня {fm(y)} (дотиків: {e['n']}): закріпились.",
              f"Ціна {fm(px)} · стоп {fm(st)} ({r / px:.1%}) · ціль 1:3 {fm(px + 3 * r * s)}",
              f"Перешкода: рівень {fm(y + e['nx'] * s)}, до нього {nx / r:.1f}R" + (": замало для 1:3" if nx < 3 * r else "") if 0 < nx < np.inf else "Перешкод до цілі не видно",
-             "Закріплення ще немає: обережніше дочекатись другої свічки 4h." if vid == "ПРОБІЙ" else "",
-             f"Скасовує: закриття 4h назад за {fm(y)} · ризик до 1%", ("Історія: +0.38R на угоду, у плюс 32% (2023-24 лише +0.12R)." if vid == "ПРОБІЙ" else "Історія входу після закріплення: +0.31R на угоду, у плюс 30% (2023-24 лише +0.08R).") + " Не гарантія."]
-        if sym in ("XAU", "US100"): t[-1] += " По цьому ринку історія коротка."
+             f"Закріплення ще немає: обережніше дочекатись другої свічки {tf}." if vid == "ПРОБІЙ" else "",
+             f"Скасовує: закриття {tf} назад за {fm(y)} · ризик до {'1' if model == 1 else '0.25'}%", IST[model, tf]]
         old = out.get((vid, s))
-        if not old or e["n"] > old[2]: out[vid, s] = (f"{sym} {vid} {s} {d.index[i]:%m%d%H}", "\n".join(x for x in t if x), e["n"])
+        if not old or e["n"] > old[2]: out[vid, s] = (f"{sym} {tf} {vid} {s} {d.index[i]:%m%d%H}", "\n".join(x for x in t if x), e["n"])
     return [(k[0], v[0], v[1]) for k, v in out.items()]
+
+
+IST = {(1, "4h"): "Історія (BTC, ETH, SOL): +0.45R на угоду, у плюс 32%, угод лише 79. Не гарантія.", (2, "4h"): "Історія: на некорельованих монетах переваги немає (близько 0R). Дивись графік сам.", (2, "1h"): "Історія: на нових монетах не доведено (одна вибірка +0.34R, друга -0.02R). Дивись графік сам."}
+
+
+def nekor():
+    """Модель 2: монети Bybit з кореляцією до BTC не вище KMAX і на 5m (доба), і на 15m (3 доби). [(монета, k5, k15, оборот, днів від лістингу)], найменш корельовані перші."""
+    from concurrent.futures import ThreadPoolExecutor
+    import pandas as pd
+    from bybit import spysok
+    from rynok import candles, get
+    by = spysok()
+    if not by: raise SystemExit("INV БЕЗ ДАНИХ: немає списку монет Bybit, модель 2 не перевірено")
+    I = {x["instId"][:-10]: x for x in get("https://www.okx.com/api/v5/public/instruments?instType=SWAP") if x["settleCcy"] == "USDT" and x["instCategory"] == "1" and x["state"] == "live"}
+    V = {x["instId"][:-10]: float(x["volCcy24h"]) * float(x["last"] or 0) for x in get("https://www.okx.com/api/v5/market/tickers?instType=SWAP") if x["instId"].endswith("-USDT-SWAP")}
+    S = [s for s in I if s in by and s not in STAB and V.get(s, 0) >= VMIN]; ret = lambda s, t: np.log(candles(s, t, 289)["close"]).diff(); B = {t: ret("BTC", t) for t in ("5m", "15m")}
+    def f(s):
+        try: return s, *(ret(s, t).corr(B[t], min_periods=96) for t in ("5m", "15m")), V[s], (pd.Timestamp.now() - max(pd.Timestamp(by[s]), pd.Timestamp(int(I[s]["listTime"]), unit="ms"))).days
+        except (SystemExit, Exception): return s, np.nan, np.nan, 0, 0
+    with ThreadPoolExecutor(8) as ex: R = [x for x in ex.map(f, S)]
+    return sorted((x for x in R if max(x[1], x[2]) <= KMAX), key=lambda x: max(x[1], x[2])), len(S), sum(np.isnan(x[1]) for x in R)
 
 
 def skan():
@@ -115,21 +138,28 @@ def skan():
     from concurrent.futures import ThreadPoolExecutor
     from core import DATA
     from rynok import candles
-    mem = DATA / "skan_inv.json"; old = json.loads(mem.read_text()) if mem.exists() else {}; new = {}
-    def f(s):
-        try: return syhnal(s, candles(s, "4h", 900), candles(s, "1d", 300))
+    mem = DATA / "skan_inv.json"; old = json.loads(mem.read_text()) if mem.exists() else {}; new = {}; J = [(s, "4h", 1, "") for s in ZN]
+    try: J += [(s, "1h" if dn <= NOVA else "4h", 2, f"Кореляція з BTC: 5m {k5:.2f}, 15m {k15:.2f}" + (f" · нова монета, {dn:.0f} дн." if dn <= NOVA else "")) for s, k5, k15, _, dn in nekor()[0]]
+    except SystemExit as e: print(e)
+    def f(j):
+        try: return syhnal(j[0], candles(j[0], j[1], 600), candles(j[0], "1d", 300), *j[1:])
         except (SystemExit, Exception) as e: return str(e)[:80] or "помилка"
-    with ThreadPoolExecutor(5) as ex: R = dict(zip(ZN, ex.map(f, ZN)))
-    for s, X in R.items():
-        if isinstance(X, str): print(f"INV БЕЗ ДАНИХ {s}: {X}"); continue
-        for _, k, t in X:
+    with ThreadPoolExecutor(6) as ex: R = list(zip(J, ex.map(f, J)))
+    bad = [j[0] for j, X in R if isinstance(X, str)]
+    for j, X in R:
+        for _, k, t in (X if not isinstance(X, str) else []):
             if k not in old: new[k] = time.time(); print("--- НАДІСЛАТИ ---\n" + t)
+    if bad: print("INV БЕЗ ДАНИХ:", ", ".join(bad))
     if not new: print("INV: ТИХО")
-    mem.write_text(json.dumps({**{k: v for k, v in old.items() if time.time() - v < 30 * 86400}, **new}))
+    print(f"(перевірено монет: {len(J)}, з них модель 2: {len(J) - len(ZN)})"); mem.write_text(json.dumps({**{k: v for k, v in old.items() if time.time() - v < 30 * 86400}, **new}))
 
 
 if __name__ == "__main__":
     if "--skan" in sys.argv: skan(); raise SystemExit
+    if "--kor" in sys.argv:
+        R, n, bad = nekor(); print(f"Модель 2: {len(R)} з {n} монет Bybit з оборотом від {VMIN / 1e6:.0f} млн мають кореляцію до {KMAX} (без даних: {bad})")
+        for s, k5, k15, v, dn in R: print(f"{s:12} 5m {k5:5.2f}  15m {k15:5.2f}  оборот {v / 1e6:7.1f} млн  {'НОВА, ' if dn <= NOVA else ''}{dn:.0f} дн.")
+        raise SystemExit
     from concurrent.futures import ThreadPoolExecutor
     from rynok import candles, fm
     from skaner import tm
