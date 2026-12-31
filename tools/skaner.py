@@ -15,6 +15,7 @@ import json, sys
 from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 import numpy as np
+from bektest import ryadky
 from core import DATA, atr, ema, structure
 from hvylya3 import kandydaty, ok_ctx, riven
 from rynok import candles, fm
@@ -59,7 +60,7 @@ def odyn(sym, tf):
         if i < N - FRESH[tf]: continue
         r = (px - stop) * s; brk = v == "пробиття"; syg = brk and (tf == "1d" or tf == "4h" and n >= 3)      # 2 касання на 4h на історії збиткові
         if r <= 0 or any(p["vid"] == v and p["s"] == s for p in P): continue        # уже за стопом або та сама подія на сусідній лінії
-        P.append(dict(g="СИГНАЛ" if syg else "ФОН", sym=sym, tf=tf, s=s, vid=v, key=f"{sym} {tf} {s} {v} {d.index[i]:%m%d%H%M}",
+        P.append(dict(g="СИГНАЛ" if syg else "ФОН", sym=sym, tf=tf, s=s, vid=v, q=r / px, key=f"{sym} {tf} {s} {v} {d.index[i]:%m%d%H%M}",
                       t=f"{'СИГНАЛ' if syg else 'ФОН'} {sym} {tf} {UA[s]} | {'пробиття наклонки' if brk else 'дотик: ' + v} {fm(y)} (дотиків {n}), свічка {tm(d.index[i])} | ціна {fm(px)} | стоп {fm(stop)} ({r / px:.2%}), 2R {fm(px + 2 * r * s)}"))
     return dict(sym=sym, tf=tf, row=row, P=P, px=px, side=int(st["state"][-1]), t=tm(d.index[-1] + (d.index[-1] - d.index[-2])))
 
@@ -85,7 +86,9 @@ def main():
         if not stan and not big: continue
         g = {s: [r["tf"] for r in X if r["side"] == s] for s in (1, -1)}
         print(f"\n=== {sym} | {next((r['t'] for r in X[::-1] if 't' in r), '?')} Копенгаген | вгору: {' '.join(g[1]) or 'немає'} | вниз: {' '.join(g[-1]) or 'немає'}", *(r["row"] for r in X), sep="\n")
-        for p in (P if stan else big): print(p["t"])
+        for p in (P if stan else big):
+            print(p["t"])
+            if not stan and p["g"] == "СИГНАЛ": print(ryadky(sym, p["tf"], "hvylya" if p["vid"] == "хвиля" else "naklonka", None, p.get("q")))
         if not stan:
             for s in {p["s"] for p in big}:
                 z = {(q["tf"], q["vid"]) for q in P if q["s"] == s}

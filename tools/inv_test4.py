@@ -12,7 +12,7 @@ from inv import inv, oznaky
 from tekhnika import syhnaly
 from tekhnika_test import AGG
 from inv_test2 import ugoda, stat, TF
-MS = [str(p) for p in pd.period_range("2024-12", "2026-11", freq="M")]; REF = {}; TFS = ("1h", "4h") if "--nezal" in sys.argv else ("15min", "1h", "4h")          # --nezal: інші монети, ніж у першій вибірці; лише 1h і 4h
+MS = [str(p) for p in pd.period_range("2024-12", "2026-11", freq="M")]; REF = {}; TFS = ("1h", "4h") if "--nezal" in sys.argv or "--shv" in sys.argv else ("15min", "1h", "4h")          # --shv: перша вибірка без 15m; --nezal: інші монети, ніж у першій вибірці; лише 1h і 4h
 NOT = re.compile(r"^(USDC|TUSD|FDUSD|BUSD|USTC|DAI|PAXG|XAUT|XAU|XAG|XPT|XPD|BTCDOM|DEFI|QQQ|SPY|TSLA|NVDA|COIN|MSTR|HOOD|AMZN|PLTR|INTC|CRCL|GOOGL|META|AAPL|EWY|EWJ|MU|SNDK|TSM|EUR|CL|BZ|NATGAS|COPPER)$")
 
 
@@ -25,6 +25,14 @@ def usi():
         if "<IsTruncated>true" not in x or not p: break
         mk = p[-1]
     return sorted({s[:-4] for s in out if s.endswith("USDT") and s.isascii()} - {s for s in {q[:-4] for q in out} if NOT.match(s)})
+
+
+def dotyk(h, l, j, px, st):
+    """Що раніше, стоп чи 1R / 2R / 3R, до 60 днів. 1 тейк, 0 стоп, nan ще не вирішено. Спірна свічка: стоп."""
+    H, L = h[j:j + 17280], l[j:j + 17280]; f = lambda w: int(w.argmax()) if w.any() else 10**9; q = f(L <= st); out = []
+    for k in (1, 2, 3):
+        x = f(H[1:] >= px + k * (px - st)) + 1; out.append(np.nan if min(x, q) > 10**8 else float(x < q))
+    return out
 
 
 def run(sym):
@@ -49,7 +57,7 @@ def run(sym):
                 st = (l if s == 1 else -h)[max(0, i - 5):i + 1].min() - .1 * a[i]; px = O[j]; r = px - st
                 if r <= .002 * abs(px) or r > .4 * abs(px): continue
                 q = r / abs(px); z = rng.integers(max(300, j - 9000), min(len(b) - 300, j + 9000), 4)
-                rows.append((sym, tf, v, s, min(n, 5), k5[j], k15[j], ob[j], j / 288, tr[j] == s, b.index[j], q, *ugoda(O, H, L, C, j, px, st, .0015, hor), *np.mean([ugoda(O, H, L, C, x, O[x], O[x] - q * abs(O[x]), .0015, hor) for x in z], axis=0)))
+                rows.append((sym, tf, v, s, min(n, 5), k5[j], k15[j], ob[j], j / 288, tr[j] == s, b.index[j], q, *ugoda(O, H, L, C, j, px, st, .0015, hor), *np.mean([ugoda(O, H, L, C, x, O[x], O[x] - q * abs(O[x]), .0015, hor) for x in z], axis=0), *dotyk(H, L, j, px, st)))
         return rows
     except Exception as e: print(sym, repr(e)[:100], flush=True); return []
 
@@ -68,4 +76,4 @@ if __name__ == "__main__":
     U = usi(); random.seed(7); n = int(sys.argv[1]) if len(sys.argv) > 1 else 160; S = random.sample(U, min(n, len(U))); nz = "--nezal" in sys.argv; S = random.sample(sorted(set(U) - set(S)), n) if nz else S; print("в архіві", len(U), "взято", len(S), flush=True)
     REF["BTC"] = pd.read_pickle(DATA / "arh" / "BTC.pkl").close["2024-11":]
     with Pool(4) as p: R = [r for x in p.imap_unordered(run, S) for r in x]
-    R = pd.DataFrame(R, columns="sym tf vid s n k5 k15 ob dniv trend time q R2 R3 R5 b2 b3 b5".split()); R.to_pickle(DATA / "arh" / ("_inv4b.pkl" if nz else "_inv4.pkl")); print(len(R), R.sym.nunique())
+    R = pd.DataFrame(R, columns="sym tf vid s n k5 k15 ob dniv trend time q R2 R3 R5 b2 b3 b5 w1 w2 w3".split()); R.to_pickle(DATA / "arh" / ("_inv4b.pkl" if nz else "_inv4.pkl")); print(len(R), R.sym.nunique())

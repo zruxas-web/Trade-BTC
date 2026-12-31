@@ -91,7 +91,7 @@ STAB = {"USDC", "FDUSD", "TUSD", "DAI", "USDE", "PAXG", "XAUT", "BTC", "ETH", "S
 
 
 def syhnal(sym, d, D, tf="4h", model=1, dod=""):
-    """Робочий сигнал: рівень, 3+ дотики, закриття за рівнем, за трендом дня. [(стадія, ключ, текст)]; ПРОБІЙ або ЗАКРІПЛЕННЯ (друге закриття за рівнем). Модель 2: лише ЗАКРІПЛЕННЯ."""
+    """Робочий сигнал: рівень, 3+ дотики, закриття за рівнем, за трендом дня. [(стадія, ключ, текст)]; ПРОБІЙ або ЗАКРІПЛЕННЯ (друге закриття за рівнем). Модель 2: лише ЗАКРІПЛЕННЯ. Останній рядок «@стадія стоп» для бек-тесту."""
     from rynok import fm
     from skaner import tm
     h, l, c = (d[x].to_numpy() for x in ("high", "low", "close")); E, G, a, _ = inv(h, l, c); N = len(c); em = D["close"].ewm(span=50).mean(); out = {}
@@ -106,13 +106,13 @@ def syhnal(sym, d, D, tf="4h", model=1, dod=""):
              f"Ціна {fm(px)} · стоп {fm(st)} ({r / px:.1%}) · ціль 1:3 {fm(px + 3 * r * s)}",
              f"Перешкода: рівень {fm(y + e['nx'] * s)}, до нього {nx / r:.1f}R" + (": замало для 1:3" if nx < 3 * r else "") if 0 < nx < np.inf else "Перешкод до цілі не видно",
              f"Закріплення ще немає: обережніше дочекатись другої свічки {tf}." if vid == "ПРОБІЙ" else "",
-             f"Скасовує: закриття {tf} назад за {fm(y)} · ризик до {'1' if model == 1 else '0.25'}%", IST[model, tf]]
+             f"Скасовує: закриття {tf} назад за {fm(y)} · ризик до {'1' if model == 1 else '0.25'}%", f"@{vid} {r / px:.5f}"]
         old = out.get((vid, s))
         if not old or e["n"] > old[2]: out[vid, s] = (f"{sym} {tf} {vid} {s} {d.index[i]:%m%d%H}", "\n".join(x for x in t if x), e["n"])
     return [(k[0], v[0], v[1]) for k, v in out.items()]
 
 
-IST = {(1, "4h"): "Історія (BTC, ETH, SOL): +0.45R на угоду, у плюс 32%, угод лише 79. Не гарантія.", (2, "4h"): "Історія: на некорельованих монетах переваги немає (близько 0R). Дивись графік сам.", (2, "1h"): "Історія: на нових монетах не доведено (одна вибірка +0.34R, друга -0.02R). Дивись графік сам."}
+GRUPA = {(1, "4h"): None, (2, "4h"): "nekor 4h", (2, "1h"): "nekor 1h"}                      # з чим порівнювати вінрейт: docs/bektest.json
 
 
 def nekor():
@@ -136,6 +136,7 @@ def nekor():
 def skan():
     import json, time
     from concurrent.futures import ThreadPoolExecutor
+    from bektest import ryadky
     from core import DATA
     from rynok import candles
     mem = DATA / "skan_inv.json"; old = json.loads(mem.read_text()) if mem.exists() else {}; new = {}; J = [(s, "4h", 1, "") for s in ZN]
@@ -148,7 +149,9 @@ def skan():
     bad = [j[0] for j, X in R if isinstance(X, str)]
     for j, X in R:
         for _, k, t in (X if not isinstance(X, str) else []):
-            if k not in old: new[k] = time.time(); print("--- НАДІСЛАТИ ---\n" + t)
+            if k in old: continue
+            t, b = t.rsplit("\n@", 1); vid, q = b.split(); t += "\n" + ryadky(j[0], j[1], "inv" if vid == "ПРОБІЙ" else "inv2", GRUPA[j[2], j[1]], float(q))
+            new[k] = time.time(); print("--- НАДІСЛАТИ ---\n" + t)
     if bad: print("INV БЕЗ ДАНИХ:", ", ".join(bad))
     if not new: print("INV: ТИХО")
     print(f"(перевірено монет: {len(J)}, з них модель 2: {len(J) - len(ZN)})"); mem.write_text(json.dumps({**{k: v for k, v in old.items() if time.time() - v < 30 * 86400}, **new}))
