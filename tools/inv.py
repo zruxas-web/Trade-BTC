@@ -101,7 +101,7 @@ def syhnal(sym, d, D, tf="4h", model=1, dod=""):
         t0 = d.index[i] + (d.index[1] - d.index[0]); k = D.index.searchsorted(t0 - (D.index[1] - D.index[0]), side="right") - 1
         if k < 0 or (D["close"].iloc[k] - em.iloc[k]) * s <= 0 or (i == N - 2 and (c[-1] - y) * s <= 0) or (model == 2 and i == N - 1): continue
         st = (l[i - 5:i + 1].min() - .1 * a[i]) if s == 1 else (h[i - 5:i + 1].max() + .1 * a[i]); vid = "ПРОБІЙ" if i == N - 1 else "ЗАКРІПЛЕННЯ"; px = c[-1]; r = abs(px - st); nx = e["nx"] - (px - y) * s
-        t = [f"{ZN.get(sym, '🟣')} {sym} | INV-{model} | {vid} | {'ЛОНГ' if s == 1 else 'ШОРТ'}", dod,
+        t = [f"{ZN.get(sym, '🟣')} {sym} | INV | {vid} | {'ЛОНГ' if s == 1 else 'ШОРТ'}", dod,
              f"{tf} закрилась {'вище' if s == 1 else 'нижче'} рівня {fm(y)} (дотиків: {e['n']}), тренд дня {'вгору' if s == 1 else 'вниз'}." if vid == "ПРОБІЙ" else f"Дві свічки {tf} закрились {'вище' if s == 1 else 'нижче'} рівня {fm(y)} (дотиків: {e['n']}): закріпились.",
              f"Ціна {fm(px)} · стоп {fm(st)} ({r / px:.1%}) · ціль 1:3 {fm(px + 3 * r * s)}",
              f"Перешкода: рівень {fm(y + e['nx'] * s)}, до нього {nx / r:.1f}R" + (": замало для 1:3" if nx < 3 * r else "") if 0 < nx < np.inf else "Перешкод до цілі не видно",
