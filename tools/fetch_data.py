@@ -44,11 +44,16 @@ def main():
     RAW.mkdir(parents=True, exist_ok=True)
     today = dt.datetime.now(dt.timezone.utc).date()
     days = [f"{today:%Y-%m}-{d:02d}" for d in range(1, today.day)]
+    last = today.replace(day=1) - dt.timedelta(days=1)                    # на початку місяця архіву за минулий місяць ще немає: беремо його щоденні файли
+    prev = [f"{last:%Y-%m}-{d:02d}" for d in range(1, last.day + 1)]
     with ThreadPoolExecutor(12) as ex:
         for tf in ("1h", "4h", "1d"):
             urls = [f"{BASE}/monthly/klines/{SYM}/{tf}/{SYM}-{tf}-{m}.zip" for m in months()]
             urls += [f"{BASE}/daily/klines/{SYM}/{tf}/{SYM}-{tf}-{d}.zip" for d in days]
             parts = list(ex.map(get, urls))
+            if parts[len(list(months())) - 1] is None:
+                more = [f"{BASE}/daily/klines/{SYM}/{tf}/{SYM}-{tf}-{d}.zip" for d in prev]
+                urls, parts = urls + more, parts + list(ex.map(get, more))
             miss = [u.rsplit('/', 1)[1] for u, p in zip(urls, parts) if p is None]
             fr = []
             for p in parts:
